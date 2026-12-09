@@ -22,7 +22,11 @@ import {
 } from 'lucide-react';
 import {
   MediaLibraryPickerModal,
-  recordUploadedMedia
+  recordUploadedMedia,
+  normalizeUniversalImageUrl,
+  handleUniversalImgError,
+  compressImageToWebPDataUrl,
+  formatBytes
 } from './MediaLibraryPickerModal';
 
 interface AdminSlideshowProps {
@@ -81,7 +85,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
   const sortedCategories = [...categories].sort(
@@ -118,6 +122,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
     const cleanSlug = slugifyText(catFormSlug || cleanTitle);
     if (!cleanTitle || !cleanSlug) return;
 
+    const normalizedCover = normalizeUniversalImageUrl(catFormCover.trim());
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
     onUpdateCategories(prev =>
       prev.map(c =>
@@ -128,7 +133,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
               slug: cleanSlug,
               shortDescription: catFormShortDesc.trim(),
               description: catFormDesc.trim(),
-              coverImage: catFormCover.trim() || c.coverImage,
+              coverImage: normalizedCover || c.coverImage,
               sortOrder: Number(catFormOrder) || c.sortOrder,
               isActive: catFormActive,
               updatedAt: now
@@ -152,7 +157,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
 
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
     const defaultCover =
-      newCoverUrl.trim() ||
+      normalizeUniversalImageUrl(newCoverUrl.trim()) ||
       'https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=1200&q=80';
 
     const newCat: SlideshowCategoryItem = {
@@ -223,139 +228,168 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
     showToast(`Kategori "${cat.title}" telah dihapus.`);
   };
 
-  // Multi-file upload handler (converts selected image files to Data URLs)
-  const handleMultiFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Multi-file upload handler (automatically compresses to high-quality WebP)
+  const handleMultiFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0 || !activeCategory) return;
 
-    const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    const maxBytes = 5 * 1024 * 1024; // 5MB
+    const maxBytes = 15 * 1024 * 1024; // 15MB
+    const fileArray = Array.from(files);
+    let totalOrig = 0;
+    let totalWebp = 0;
+    let addedCount = 0;
 
-    Array.from(files).forEach((file, idx) => {
-      if (!validTypes.includes(file.type)) {
-        showToast(`Format file ${file.name} tidak didukung (Gunakan JPG, PNG, atau WEBP).`);
-        return;
+    for (let idx = 0; idx < fileArray.length; idx++) {
+      const file = fileArray[idx];
+      if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name)) {
+        showToast(`Format file ${file.name} tidak didukung.`);
+        continue;
       }
       if (file.size > maxBytes) {
-        showToast(`Ukuran file ${file.name} melebihi batas maksimal 5MB.`);
-        return;
+        showToast(`Ukuran file ${file.name} melebihi batas maksimal 15MB.`);
+        continue;
       }
 
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const dataUrl = ev.target?.result as string;
-        if (!dataUrl) return;
-        const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
-        recordUploadedMedia(
-          dataUrl,
-          `${activeCategory.title} — ${baseName}`,
-          activeCategory.title,
-          file.name
-        );
+      const compressed = await compressImageToWebPDataUrl(file, 0.88, 2400);
+      totalOrig += compressed.origSize;
+      totalWebp += compressed.webpSize;
+      addedCount++;
 
-        onUpdateCategories(prev =>
-          prev.map(c => {
-            if (c.id !== activeCategory.id) return c;
-            const nextOrder = c.images.length + idx + 1;
-            const newImg: SlideshowImageItem = {
-              id: `ss-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              imagePath: dataUrl,
-              caption: newImgCaption.trim() || `${c.title} — ${baseName}`,
-              altText: newImgAlt.trim() || baseName,
-              sortOrder: nextOrder,
-              isPrimary: c.images.length === 0
-            };
-            return {
-              ...c,
-              coverImage: c.images.length === 0 ? dataUrl : c.coverImage,
-              images: [...c.images, newImg]
-            };
-          })
-        );
-      };
-      reader.readAsDataURL(file);
-    });
+      const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+      recordUploadedMedia(
+        compressed.dataUrl,
+        `${activeCategory.title} — ${baseName}`,
+        activeCategory.title,
+        compressed.fileName,
+        { origSize: compressed.origSize, webpSize: compressed.webpSize }
+      );
 
-    onLogAction(
-      'Upload Gambar Slide Show',
-      `Mengunggah ${files.length} gambar baru ke kategori "${activeCategory.title}"`
-    );
-    showToast(`${files.length} gambar berhasil ditambahkan ke "${activeCategory.title}"!`);
+      onUpdateCategories(prev =>
+        prev.map(c => {
+          if (c.id !== activeCategory.id) return c;
+          const nextOrder = c.images.length + 1;
+          const newImg: SlideshowImageItem = {
+            id: `ss-img-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+            imagePath: compressed.dataUrl,
+            caption: newImgCaption.trim() || `${c.title} — ${baseName}`,
+            altText: newImgAlt.trim() || baseName,
+            sortOrder: nextOrder,
+            isPrimary: c.images.length === 0
+          };
+          return {
+            ...c,
+            coverImage: c.images.length === 0 ? compressed.dataUrl : c.coverImage,
+            images: [...c.images, newImg]
+          };
+        })
+      );
+    }
+
+    if (addedCount > 0) {
+      const savedPct =
+        totalOrig > 0 ? Math.max(0, Math.round((1 - totalWebp / totalOrig) * 100)) : 0;
+      onLogAction(
+        'Upload Gambar Slide Show (WebP)',
+        `Mengunggah & mengompres ${addedCount} gambar ke WebP untuk kategori "${activeCategory.title}"`
+      );
+      showToast(
+        `✅ ${addedCount} gambar dikompres ke WebP (${formatBytes(totalOrig)} → ${formatBytes(
+          totalWebp
+        )}, hemat ${savedPct}%) & ditambahkan ke "${activeCategory.title}"!`
+      );
+    }
     e.target.value = '';
   };
 
-  // Add image by URL
+  // Add image by URL (supports Google Drive, Dropbox, Media Library paths, and multiple URLs)
   const handleAddImageByUrl = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCategory || !newImgUrl.trim()) return;
 
-    const newImg: SlideshowImageItem = {
-      id: `ss-img-${Date.now()}`,
-      imagePath: newImgUrl.trim(),
-      caption: newImgCaption.trim() || `Dokumentasi ${activeCategory.title}`,
-      altText: newImgAlt.trim() || activeCategory.title,
-      sortOrder: activeCategory.images.length + 1,
-      isPrimary: activeCategory.images.length === 0
-    };
+    const rawLines = newImgUrl
+      .split(/[\r\n,]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (rawLines.length === 0) return;
+
+    const normalizedList = rawLines.map(u => normalizeUniversalImageUrl(u)).filter(Boolean);
+    if (normalizedList.length === 0) return;
+
+    normalizedList.forEach((normUrl, idx) => {
+      const isDrive = /googleusercontent\.com|drive\.google\.com/i.test(normUrl);
+      recordUploadedMedia(
+        normUrl,
+        newImgCaption.trim() || `${activeCategory.title} #${idx + 1}`,
+        isDrive ? `Google Drive · ${activeCategory.title}` : `Slide Show · ${activeCategory.title}`
+      );
+    });
 
     onUpdateCategories(prev =>
-      prev.map(c =>
-        c.id === activeCategory.id
-          ? {
-              ...c,
-              coverImage: c.images.length === 0 ? newImg.imagePath : c.coverImage,
-              images: [...c.images, newImg]
-            }
-          : c
-      )
+      prev.map(c => {
+        if (c.id !== activeCategory.id) return c;
+        const startLen = c.images.length;
+        const addedImgs: SlideshowImageItem[] = normalizedList.map((normUrl, idx) => ({
+          id: `ss-img-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          imagePath: normUrl,
+          caption:
+            newImgCaption.trim() ||
+            `Dokumentasi ${activeCategory.title} #${startLen + idx + 1}`,
+          altText: newImgAlt.trim() || activeCategory.title,
+          sortOrder: startLen + idx + 1,
+          isPrimary: startLen === 0 && idx === 0
+        }));
+        return {
+          ...c,
+          coverImage: startLen === 0 ? addedImgs[0].imagePath : c.coverImage,
+          images: [...c.images, ...addedImgs]
+        };
+      })
     );
 
     setNewImgUrl('');
     setNewImgCaption('');
     setNewImgAlt('');
     onLogAction(
-      'Tambah Gambar Slide Show',
-      `Menambahkan gambar baru ke kategori "${activeCategory.title}"`
+      'Tambah Gambar Slide Show (URL/Drive)',
+      `Menambahkan ${normalizedList.length} gambar baru ke kategori "${activeCategory.title}"`
     );
-    showToast(`Gambar baru berhasil ditambahkan ke "${activeCategory.title}"!`);
+    showToast(
+      `✅ ${normalizedList.length} gambar berhasil dimuat & ditambahkan ke "${activeCategory.title}"!`
+    );
   };
 
-  // Replace existing image file
-  const handleReplaceImageFile = (
+  // Replace existing image file (auto-compresses to WebP)
+  const handleReplaceImageFile = async (
     imgId: string,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
     if (!file || !activeCategory) return;
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const dataUrl = ev.target?.result as string;
-      if (!dataUrl) return;
-      recordUploadedMedia(
-        dataUrl,
-        `${activeCategory.title} — ${file.name}`,
-        activeCategory.title,
-        file.name
-      );
-      onUpdateCategories(prev =>
-        prev.map(c => {
-          if (c.id !== activeCategory.id) return c;
-          const updatedImages = c.images.map(img =>
-            img.id === imgId ? { ...img, imagePath: dataUrl } : img
-          );
-          const targetImg = c.images.find(i => i.id === imgId);
-          const shouldUpdateCover =
-            targetImg?.isPrimary || c.coverImage === targetImg?.imagePath;
-          return {
-            ...c,
-            coverImage: shouldUpdateCover ? dataUrl : c.coverImage,
-            images: updatedImages
-          };
-        })
-      );
-      showToast('File gambar berhasil diganti & disimpan ke Media!');
-    };
-    reader.readAsDataURL(file);
+    const compressed = await compressImageToWebPDataUrl(file, 0.88, 2400);
+    recordUploadedMedia(
+      compressed.dataUrl,
+      `${activeCategory.title} — ${compressed.fileName}`,
+      activeCategory.title,
+      compressed.fileName,
+      { origSize: compressed.origSize, webpSize: compressed.webpSize }
+    );
+    onUpdateCategories(prev =>
+      prev.map(c => {
+        if (c.id !== activeCategory.id) return c;
+        const updatedImages = c.images.map(img =>
+          img.id === imgId ? { ...img, imagePath: compressed.dataUrl } : img
+        );
+        const targetImg = c.images.find(i => i.id === imgId);
+        const shouldUpdateCover =
+          targetImg?.isPrimary || c.coverImage === targetImg?.imagePath;
+        return {
+          ...c,
+          coverImage: shouldUpdateCover ? compressed.dataUrl : c.coverImage,
+          images: updatedImages
+        };
+      })
+    );
+    showToast('File gambar berhasil diganti (WebP kualitas tinggi) & disimpan ke Media!');
     e.target.value = '';
   };
 
@@ -603,14 +637,14 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              URL Gambar Sampul Awal (Opsional)
+              URL Gambar Sampul Awal (Google Drive / Media / Upload / URL Bebas)
             </label>
             <div className="flex flex-wrap gap-2">
               <input
                 type="text"
                 value={newCoverUrl}
                 onChange={e => setNewCoverUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
+                placeholder="Tempel link Google Drive, path Media (uploads/...), atau URL gambar apa saja..."
                 className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
               />
               <button
@@ -622,6 +656,22 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                 <span>🖼️ Pilih dari Media &amp; Upload Gambar</span>
               </button>
             </div>
+            {newCoverUrl.trim() && (
+              <div className="mt-2 p-2.5 rounded-xl bg-white border border-slate-200 flex items-center gap-3">
+                <img
+                  src={normalizeUniversalImageUrl(newCoverUrl)}
+                  alt="Preview Sampul"
+                  onError={e => handleUniversalImgError(e, newCoverUrl)}
+                  className="w-20 h-14 rounded-lg object-cover border border-slate-200 bg-slate-900 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-xs">
+                  <div className="font-bold text-slate-800">Preview Sampul Kategori</div>
+                  <div className="text-[11px] font-mono text-blue-600 truncate">
+                    {normalizeUniversalImageUrl(newCoverUrl)}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2">
@@ -658,6 +708,10 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
           <div className="space-y-2">
             {sortedCategories.map(cat => {
               const isSelected = activeCategory?.id === cat.id;
+              const rawThumb =
+                cat.coverImage ||
+                cat.images[0]?.imagePath ||
+                'https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=400&q=80';
               return (
                 <div
                   key={cat.id}
@@ -673,13 +727,10 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                   }`}
                 >
                   <img
-                    src={
-                      cat.coverImage ||
-                      cat.images[0]?.imagePath ||
-                      'https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=400&q=80'
-                    }
+                    src={normalizeUniversalImageUrl(rawThumb)}
                     alt={cat.title}
-                    className="w-14 h-14 rounded-lg object-cover shrink-0 border border-slate-200"
+                    onError={e => handleUniversalImgError(e, rawThumb)}
+                    className="w-14 h-14 rounded-lg object-cover shrink-0 border border-slate-200 bg-slate-900"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
@@ -820,13 +871,14 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                          URL Gambar Sampul (Cover)
+                          URL Gambar Sampul (Upload / Media / Google Drive / URL Lainnya)
                         </label>
                         <div className="flex flex-wrap gap-2">
                           <input
                             type="text"
                             value={catFormCover}
                             onChange={e => setCatFormCover(e.target.value)}
+                            placeholder="Tempel link Google Drive, path Media, atau URL gambar..."
                             className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-300 text-sm"
                           />
                           <button
@@ -838,6 +890,19 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                             <span>🖼️ Pilih Media</span>
                           </button>
                         </div>
+                        {catFormCover.trim() && (
+                          <div className="mt-2 p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2.5">
+                            <img
+                              src={normalizeUniversalImageUrl(catFormCover)}
+                              alt="Preview Cover"
+                              onError={e => handleUniversalImgError(e, catFormCover)}
+                              className="w-16 h-12 rounded-lg object-cover border border-slate-200 bg-slate-900 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1 text-[11px] font-mono text-blue-600 truncate">
+                              {normalizeUniversalImageUrl(catFormCover)}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -902,7 +967,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                       + Tambah Banyak Gambar ke Halaman "{activeCategory.title}"
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Anda dapat mengunggah beberapa file foto sekaligus (JPG, PNG, WEBP maks. 5MB/file) atau menambahkan gambar melalui URL.
+                      Unggah banyak foto sekaligus (otomatis dikompres ke <strong>WebP kualitas tinggi</strong>), pilih dari <strong>Media Library</strong>, atau tempel link <strong>Google Drive</strong> (`drive.google.com/file/d/.../view`), Dropbox, dan URL gambar dari sumber mana saja (tidak harus `images.unsplash.com`).
                     </p>
                   </div>
 
@@ -910,11 +975,11 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer">
                       <Upload className="w-4 h-4" />
-                      <span>Choose File / Upload Gambar</span>
+                      <span>Choose File / Upload Banyak (Auto WebP)</span>
                       <input
                         type="file"
                         multiple
-                        accept="image/jpeg,image/png,image/webp"
+                        accept="image/*"
                         onChange={handleMultiFileUpload}
                         className="hidden"
                       />
@@ -933,41 +998,63 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                 {/* Add via URL + Caption Form */}
                 <form
                   onSubmit={handleAddImageByUrl}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-3 border-t border-slate-100"
+                  className="space-y-3 pt-3 border-t border-slate-100"
                 >
-                  <div className="sm:col-span-5">
-                    <input
-                      type="text"
-                      value={newImgUrl}
-                      onChange={e => setNewImgUrl(e.target.value)}
-                      placeholder="Atau tempel URL Gambar (https://...)"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-5">
+                      <input
+                        type="text"
+                        value={newImgUrl}
+                        onChange={e => setNewImgUrl(e.target.value)}
+                        placeholder="Tempel link Google Drive, path Media (uploads/...), atau URL gambar apa saja..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <input
+                        type="text"
+                        value={newImgCaption}
+                        onChange={e => setNewImgCaption(e.target.value)}
+                        placeholder="Caption / Keterangan Gambar..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-3 flex gap-2">
+                      <input
+                        type="text"
+                        value={newImgAlt}
+                        onChange={e => setNewImgAlt(e.target.value)}
+                        placeholder="Alt Text"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer"
+                      >
+                        + Tambah
+                      </button>
+                    </div>
                   </div>
-                  <div className="sm:col-span-4">
-                    <input
-                      type="text"
-                      value={newImgCaption}
-                      onChange={e => setNewImgCaption(e.target.value)}
-                      placeholder="Caption / Keterangan Gambar..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-3 flex gap-2">
-                    <input
-                      type="text"
-                      value={newImgAlt}
-                      onChange={e => setNewImgAlt(e.target.value)}
-                      placeholder="Alt Text"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer"
-                    >
-                      + Tambah
-                    </button>
-                  </div>
+
+                  {/* Live Preview of Pasted Image URL (Google Drive / Media / External URL) */}
+                  {newImgUrl.trim() && (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
+                      <img
+                        src={normalizeUniversalImageUrl(newImgUrl.split(/[\r\n,]+/)[0])}
+                        alt="Live Preview URL"
+                        onError={e => handleUniversalImgError(e, newImgUrl.split(/[\r\n,]+/)[0])}
+                        className="w-24 h-16 rounded-lg object-cover border border-slate-300 bg-slate-900 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 text-xs">
+                        <div className="font-bold text-slate-800">
+                          Preview Gambar Siap Ditambahkan ke "{activeCategory.title}"
+                        </div>
+                        <div className="text-[11px] font-mono text-blue-600 truncate">
+                          {normalizeUniversalImageUrl(newImgUrl.split(/[\r\n,]+/)[0])}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </form>
               </div>
 
@@ -984,7 +1071,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
 
                 {sortedActiveImages.length === 0 ? (
                   <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-sm">
-                    Belum ada gambar di kategori ini. Klik tombol "Upload Beberapa Gambar Sekaligus" di atas.
+                    Belum ada gambar di kategori ini. Klik tombol "Choose File / Upload Banyak (Auto WebP)" atau "Pilih dari Media" di atas.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -993,6 +1080,7 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                         img.isPrimary ||
                         activeCategory.coverImage === img.imagePath;
                       const isEditingThis = editingImageId === img.id;
+                      const resolvedImgSrc = normalizeUniversalImageUrl(img.imagePath);
 
                       return (
                         <div
@@ -1006,8 +1094,9 @@ export const AdminSlideshow: React.FC<AdminSlideshowProps> = ({
                           <div className="flex gap-3.5">
                             <div className="relative w-28 h-20 rounded-xl overflow-hidden bg-slate-900 shrink-0 border border-slate-200">
                               <img
-                                src={img.imagePath}
+                                src={resolvedImgSrc}
                                 alt={img.altText}
+                                onError={e => handleUniversalImgError(e, img.imagePath)}
                                 className="w-full h-full object-cover"
                               />
                               <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-extrabold">

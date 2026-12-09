@@ -183,12 +183,18 @@
                 if (hint) hint.textContent = 'Klik salah satu gambar di atas untuk langsung memilihnya.';
             }
 
-            if (modal) modal.classList.remove('hidden');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
         };
 
         window.closeKgsMediaPicker = function() {
             var modal = document.getElementById('kgsGlobalMediaPickerModal');
-            if (modal) modal.classList.add('hidden');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
             currentPickerConfig = null;
         };
 
@@ -217,6 +223,7 @@
                 } else {
                     paired.value = url;
                 }
+                paired.dispatchEvent(new Event('input', { bubbles: true }));
             }
             if (currentPickerConfig.previewBadge) {
                 var badge = currentPickerConfig.previewBadge;
@@ -263,6 +270,11 @@
             selectedMultiUrls.forEach(function(item) {
                 applyChosenUrlToTarget(item.url, item.preview, item.title);
             });
+            if (currentPickerConfig.hiddenInput) {
+                currentPickerConfig.hiddenInput.value = selectedMultiUrls.map(function(i) {
+                    return i.url + ' :: ' + i.title;
+                }).join("\n");
+            }
             window.closeKgsMediaPicker();
         };
 
@@ -289,9 +301,14 @@
                 // Cari apakah di dalam form yang sama ada input URL/path pasangan
                 var pairedTextInput = null;
                 if (form) {
-                    pairedTextInput = form.querySelector(
-                        'input[name="image_url"], input[name="cover_image"], input[name="image_url_input"], input[name="image_path"], textarea[name="image_urls_text"]'
-                    );
+                    if (isMultiple) {
+                        pairedTextInput = form.querySelector('textarea[name="image_urls_text"], textarea[name="gallery_urls_input"]');
+                    }
+                    if (!pairedTextInput) {
+                        pairedTextInput = form.querySelector(
+                            'input[name="image_url"], input[name="cover_image"], input[name="image_url_input"], input[name="image_path"], textarea[name="image_urls_text"]'
+                        );
+                    }
                 }
 
                 // Buat preview badge

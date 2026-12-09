@@ -92,16 +92,54 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="bg-white border-b border-slate-200 py-10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <span class="text-xs font-semibold text-blue-600 uppercase tracking-wider block mb-1">Kontak & Kantor Operasional Resmi</span>
+        <span class="text-xs font-semibold text-blue-600 uppercase tracking-wider block mb-1">Hubungi Kami — Alamat, Email &amp; Nomor WhatsApp Resmi</span>
         <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight" data-live-page-slug="kontak" data-live-page-field="title"><?= e($kontak_page['title'] ?: ('Hubungi ' . $company_name)) ?></h1>
         <p class="text-xs sm:text-sm text-slate-600 mt-2 max-w-3xl leading-relaxed" data-live-page-slug="kontak" data-live-page-field="summary">
-            <?= e($kontak_page['summary'] ?: 'Alamat kantor operasional resmi kami siap melayani konsultasi teknis infrastruktur IT dan telekomunikasi perusahaan Anda. Permintaan penawaran langsung terhubung ke WhatsApp CS resmi kami.') ?>
+            <?= e($kontak_page['summary'] ?: 'Informasi resmi Alamat Kantor, Email, dan Nomor WhatsApp (termasuk Link WA langsung) PT. Kreatif Global Solusindo.') ?>
         </p>
         <?php if (!empty($kontak_page['content'])): ?>
             <div class="mt-3 text-xs text-slate-600 leading-relaxed max-w-4xl prose" data-live-page-slug="kontak" data-live-page-field="content">
                 <?= sanitize_rich_html($kontak_page['content']) ?>
             </div>
         <?php endif; ?>
+
+        <!-- 4 Kartu Utama Hubungi Kami: Alamat, Email, No. WA & Link WA -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+            <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 block mb-1">📍 Alamat Kantor</span>
+                <div class="text-xs sm:text-sm font-bold text-slate-900 leading-snug" data-live-setting="address_palembang">
+                    <?= e(get_setting($pdo, 'address_palembang') ?: 'Jln. Mayor Ruslan No.175C Kel.9 Ilir Palembang 30113') ?>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-1">Telp: <span data-live-setting="phone_palembang"><?= e(get_setting($pdo, 'phone_palembang') ?: '0711-316088') ?></span></div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 block mb-1">✉️ Email Resmi</span>
+                <a href="mailto:<?= e(get_setting($pdo, 'email', 'info@creative.co.id')) ?>" class="text-sm font-extrabold text-slate-900 hover:text-blue-600 break-all block" data-live-setting="email">
+                    <?= e(get_setting($pdo, 'email', 'info@creative.co.id')) ?>
+                </a>
+                <div class="text-[11px] text-slate-500 mt-1">Klik untuk mengirim email resmi</div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 block mb-1">📱 Nomor WhatsApp (No. WA)</span>
+                <div class="text-base font-extrabold text-emerald-900" data-live-setting="whatsapp">
+                    <?= e($cs_whatsapp) ?>
+                </div>
+                <div class="text-[11px] text-emerald-700 mt-1">Layanan Pelanggan &amp; Konsultasi Teknis</div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-emerald-600 text-white shadow-sm flex flex-col justify-between">
+                <div>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-100 block mb-1">💬 Link WhatsApp Resmi</span>
+                    <div class="text-xs font-bold text-white leading-snug">Terhubung langsung ke WhatsApp CS PT. KGS</div>
+                </div>
+                <a href="https://wa.me/<?= e($clean_cs_wa) ?>?text=<?= rawurlencode('Halo CS PT. Kreatif Global Solusindo, saya ingin berkonsultasi mengenai layanan KGS.') ?>" target="_blank" rel="noopener noreferrer" class="mt-3 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 font-extrabold text-xs transition">
+                    <span>Klik Chat WhatsApp</span>
+                    <span>&nearr;</span>
+                </a>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -110,13 +148,19 @@ require_once __DIR__ . '/includes/header.php';
         
         <!-- Left: Office Contacts & Google Maps (5 cols) -->
         <div class="lg:col-span-5 space-y-5">
-            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
-                <span class="text-xs font-bold text-blue-700 uppercase tracking-wide block mb-3">Alamat Kantor</span>
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
+                <span class="text-xs font-bold text-blue-700 uppercase tracking-wide block">Detail Kontak &amp; Link WhatsApp</span>
                 <p class="text-xs text-slate-700 leading-relaxed space-y-2">
-                    <span class="block">📍 <span data-live-setting="address_palembang"><?= e(get_setting($pdo, 'address_palembang') ?: 'Jln. Mayor Ruslan No.175C Kel.9 Ilir Palembang 30113') ?></span></span>
-                    <span class="block">📞 Telp: <span data-live-setting="phone_palembang"><?= e(get_setting($pdo, 'phone_palembang') ?: '0711-316088') ?></span></span>
-                    <span class="block text-emerald-600 font-semibold">💬 WhatsApp CS: <span data-live-setting="whatsapp"><?= e($cs_whatsapp) ?></span></span>
-                    <span class="block">✉️ Email: <span data-live-setting="email"><?= e(get_setting($pdo, 'email', 'info@creative.co.id')) ?></span></span>
+                    <span class="block">📍 <strong>Alamat:</strong> <span data-live-setting="address_palembang"><?= e(get_setting($pdo, 'address_palembang') ?: 'Jln. Mayor Ruslan No.175C Kel.9 Ilir Palembang 30113') ?></span></span>
+                    <span class="block">✉️ <strong>Email:</strong> <a href="mailto:<?= e(get_setting($pdo, 'email', 'info@creative.co.id')) ?>" class="text-blue-600 hover:underline font-semibold" data-live-setting="email"><?= e(get_setting($pdo, 'email', 'info@creative.co.id')) ?></a></span>
+                    <span class="block">📞 <strong>Telepon Kantor:</strong> <span data-live-setting="phone_palembang"><?= e(get_setting($pdo, 'phone_palembang') ?: '0711-316088') ?></span></span>
+                    <span class="block text-emerald-700 font-bold">💬 <strong>No. WA:</strong> <span data-live-setting="whatsapp"><?= e($cs_whatsapp) ?></span></span>
+                    <span class="block pt-1">
+                        <a href="https://wa.me/<?= e($clean_cs_wa) ?>?text=<?= rawurlencode('Halo CS PT. Kreatif Global Solusindo, saya ingin berkonsultasi.') ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
+                            <span>🔗 Link WA: https://wa.me/<?= e($clean_cs_wa) ?></span>
+                            <span>&nearr;</span>
+                        </a>
+                    </span>
                 </p>
             </div>
 

@@ -44,8 +44,50 @@ function sanitize_hex_color(?string $color, string $default = '#1d4ed8'): string
 }
 
 /**
+ * Normalisasi URL gambar dari berbagai sumber eksternal (Google Drive, Dropbox, dll.)
+ * agar dapat langsung dirender di tag <img> tanpa terblokir halaman preview HTML.
+ */
+function normalize_external_image_url(?string $url): string {
+    $u = trim((string)$url);
+    if ($u === '') {
+        return '';
+    }
+
+    // 1. Konversi tautan berbagi Google Drive ke direct image CDN (lh3.googleusercontent.com/d/FILE_ID=w1600)
+    // Mendukung format:
+    // - https://drive.google.com/file/d/FILE_ID/view?usp=sharing
+    // - https://drive.google.com/open?id=FILE_ID
+    // - https://drive.google.com/uc?id=FILE_ID&export=view
+    // - https://drive.google.com/thumbnail?id=FILE_ID
+    if (preg_match('#^https?://(?:drive|docs)\.google\.com/#i', $u)) {
+        $file_id = '';
+        if (preg_match('#/file/d/([a-zA-Z0-9_-]{10,})#', $u, $m)) {
+            $file_id = $m[1];
+        } elseif (preg_match('#[?&]id=([a-zA-Z0-9_-]{10,})#', $u, $m)) {
+            $file_id = $m[1];
+        } elseif (preg_match('#/d/([a-zA-Z0-9_-]{10,})#', $u, $m)) {
+            $file_id = $m[1];
+        }
+        if ($file_id !== '') {
+            return 'https://lh3.googleusercontent.com/d/' . $file_id . '=w1600';
+        }
+    }
+
+    // 2. Konversi tautan berbagi Dropbox (?dl=0 -> ?raw=1)
+    if (preg_match('#^https?://(?:www\.)?dropbox\.com/#i', $u)) {
+        $u = preg_replace('/([?&])dl=0\b/', '$1raw=1', $u) ?? $u;
+        if (strpos($u, 'raw=1') === false && strpos($u, 'dl=1') === false) {
+            $u .= (strpos($u, '?') === false ? '?raw=1' : '&raw=1');
+        }
+        return $u;
+    }
+
+    return $u;
+}
+
+/**
  * Validasi URL/Path Gambar untuk atribut src/href gambar.
- * Hanya mengizinkan protokol https:// atau http:// yang valid,
+ * Mengizinkan protokol https:// atau http:// dari sumber manapun (Google Drive, domain sendiri, CDN, dll.),
  * atau path internal relatif di dalam folder uploads/ atau assets/.
  * Menolak javascript:, data:, vbscript:, file:, //, dan path traversal (..).
  */
@@ -54,6 +96,9 @@ function sanitize_image_url(?string $url, string $default = ''): string {
     if ($trimmed === '') {
         return $default;
     }
+
+    // Jika diawali ../uploads/, ./uploads/, /uploads/, ../assets/, ./assets/, atau /assets/, bersihkan awalan relatifnya
+    $trimmed = preg_replace('#^(?:\.\./|\./|/)+(?=(?:uploads|assets)/)#i', '', $trimmed) ?? $trimmed;
 
     // Tolak karakter kontrol, kutip, kurung sudut, backslash, atau upaya traversal
     if (preg_match('/[\x00-\x1F\x7F<>"\'\\\\]/', $trimmed) || strpos($trimmed, '..') !== false) {
@@ -73,19 +118,47 @@ function sanitize_image_url(?string $url, string $default = ''): string {
     }
 
     if (preg_match('#^https?://#i', $trimmed)) {
-        return filter_var($trimmed, FILTER_VALIDATE_URL) ? $trimmed : $default;
+        $normalized_ext = normalize_external_image_url($trimmed);
+        return filter_var($normalized_ext, FILTER_VALIDATE_URL) ? $normalized_ext : $default;
     }
 
     $clean_rel = ltrim($trimmed, '/');
-    if (preg_match('#^(uploads|assets)/[a-zA-Z0-9_\-\/\.]+$#', $clean_rel)) {
+    if (preg_match('#^(uploads|assets)/[a-zA-Z0-9_\-\/\.\s\(\)]+$#', $clean_rel)) {
         // Pastikan tidak berakhiran ekstensi script berbahaya
-        if (preg_match('/\.(php\d*|phtml|phar|pl|py|cgi|sh|exe|svg|html?|js)$/i', $clean_rel)) {
+        if (preg_match('/\.(php\d*|phtml|phar|pl|py|cgi|sh|exe|html?|js)$/i', $clean_rel)) {
+            return $default;
+        }
+        if (stripos($clean_rel, 'uploads/') === 0 && preg_match('/\.svg$/i', $clean_rel)) {
             return $default;
         }
         return $clean_rel;
     }
 
     return $default;
+}
+
+/**
+ * Resolusi URL gambar agar selalu tampil dengan benar baik di halaman publik root
+ * maupun di dalam subdirektori `/admin/` (seperti `admin/slideshow.php` & `admin/media.php`).
+ */
+function resolve_image_src(?string $path, bool $from_admin = false, string $fallback = ''): string {
+    $raw = trim((string)$path);
+    if ($raw === '') {
+        return $fallback;
+    }
+
+    // Jika URL eksternal (http/https), normalisasi link Google Drive / Dropbox dll.
+    if (preg_match('#^https?://#i', $raw)) {
+        return normalize_external_image_url($raw);
+    }
+
+    // Bersihkan awalan ../ atau ./ atau /
+    $clean_rel = preg_replace('#^(?:\.\./|\./|/)+#', '', $raw) ?? $raw;
+    if ($clean_rel === '') {
+        return $fallback;
+    }
+
+    return $from_admin ? ('../' . $clean_rel) : $clean_rel;
 }
 
 /**
@@ -2916,9 +2989,18 @@ function get_slideshow_categories(PDO $pdo, bool $only_active = true): array {
             foreach ($rows as &$r) {
                 $stmt_imgs->execute([(int)$r['id']]);
                 $imgs = $stmt_imgs->fetchAll();
-                $r['images'] = is_array($imgs) ? $imgs : [];
+                $imgs = is_array($imgs) ? $imgs : [];
+                foreach ($imgs as &$im) {
+                    if (!empty($im['image_path'])) {
+                        $im['image_path'] = resolve_image_src((string)$im['image_path'], false);
+                    }
+                }
+                unset($im);
+                $r['images'] = $imgs;
                 $r['image_count'] = count($r['images']);
-                if (empty($r['cover_image']) && !empty($r['images'][0]['image_path'])) {
+                if (!empty($r['cover_image'])) {
+                    $r['cover_image'] = resolve_image_src((string)$r['cover_image'], false);
+                } elseif (!empty($r['images'][0]['image_path'])) {
                     $r['cover_image'] = $r['images'][0]['image_path'];
                 }
             }
@@ -2963,9 +3045,18 @@ function get_slideshow_category_by_slug(PDO $pdo, string $slug, bool $only_activ
             $stmt_imgs = $pdo->prepare("SELECT * FROM slideshow_images WHERE category_id = ? ORDER BY sort_order ASC, id ASC");
             $stmt_imgs->execute([(int)$row['id']]);
             $imgs = $stmt_imgs->fetchAll();
-            $row['images'] = is_array($imgs) ? $imgs : [];
+            $imgs = is_array($imgs) ? $imgs : [];
+            foreach ($imgs as &$im) {
+                if (!empty($im['image_path'])) {
+                    $im['image_path'] = resolve_image_src((string)$im['image_path'], false);
+                }
+            }
+            unset($im);
+            $row['images'] = $imgs;
             $row['image_count'] = count($row['images']);
-            if (empty($row['cover_image']) && !empty($row['images'][0]['image_path'])) {
+            if (!empty($row['cover_image'])) {
+                $row['cover_image'] = resolve_image_src((string)$row['cover_image'], false);
+            } elseif (!empty($row['images'][0]['image_path'])) {
                 $row['cover_image'] = $row['images'][0]['image_path'];
             }
             return $row;
@@ -3739,12 +3830,15 @@ function get_uploaded_media_library(PDO $pdo): array {
         // Tabel media mungkin belum ada
     }
 
-    // 2. Pindai file fisik di direktori /uploads/ (termasuk /uploads/slideshow/ dan /uploads/portfolio/)
+    // 2. Pindai file fisik di direktori /uploads/ (termasuk /uploads/slideshow/, /uploads/portfolio/, /uploads/services/, /uploads/clients/, /uploads/blog/)
     $uploads_root = dirname(__DIR__) . '/uploads';
     $scan_dirs = [
         ''          => 'Media & Upload Gambar',
         'slideshow' => 'Upload Slide Show',
         'portfolio' => 'Upload Portofolio',
+        'services'  => 'Upload Layanan',
+        'clients'   => 'Upload Klien',
+        'blog'      => 'Upload Blog & Artikel',
     ];
     foreach ($scan_dirs as $sub => $label) {
         $dir_path = $sub === '' ? $uploads_root : ($uploads_root . '/' . $sub);
@@ -3817,8 +3911,290 @@ function get_uploaded_media_library(PDO $pdo): array {
         }
     } catch (Exception $e) {}
 
+    // 6. Dari Galeri Foto Layanan (`service_images`)
+    try {
+        ensure_service_images_table($pdo);
+        $stmt_si = $pdo->query("SELECT si.image_path, si.caption, s.name AS service_name FROM service_images si LEFT JOIN services s ON si.service_id = s.id ORDER BY si.id DESC");
+        while ($si = $stmt_si->fetch()) {
+            $s_name = (string)($si['service_name'] ?? 'Layanan KGS');
+            $s_cap  = trim((string)($si['caption'] ?? ''));
+            $add_item((string)($si['image_path'] ?? ''), $s_cap !== '' ? $s_cap : $s_name, 'Layanan · ' . $s_name, 'service');
+        }
+    } catch (Exception $e) {}
+
+    // 7. Dari Galeri Foto Klien (`client_images`)
+    try {
+        ensure_client_images_table($pdo);
+        $stmt_ci = $pdo->query("SELECT ci.image_path, ci.caption, c.name AS client_name FROM client_images ci LEFT JOIN clients c ON ci.client_id = c.id ORDER BY ci.id DESC");
+        while ($ci = $stmt_ci->fetch()) {
+            $c_name = (string)($ci['client_name'] ?? 'Klien KGS');
+            $c_cap  = trim((string)($ci['caption'] ?? ''));
+            $add_item((string)($ci['image_path'] ?? ''), $c_cap !== '' ? $c_cap : $c_name, 'Klien · ' . $c_name, 'portfolio');
+        }
+    } catch (Exception $e) {}
+
+    // 8. Dari Galeri Foto Blog & Artikel (`post_images`)
+    try {
+        ensure_post_images_table($pdo);
+        $stmt_pi = $pdo->query("SELECT pi.image_path, pi.caption, p.title AS post_title FROM post_images pi LEFT JOIN posts p ON pi.post_id = p.id ORDER BY pi.id DESC");
+        while ($pi = $stmt_pi->fetch()) {
+            $p_title = (string)($pi['post_title'] ?? 'Artikel Blog');
+            $p_cap   = trim((string)($pi['caption'] ?? ''));
+            $add_item((string)($pi['image_path'] ?? ''), $p_cap !== '' ? $p_cap : $p_title, 'Artikel · ' . $p_title, 'media');
+        }
+    } catch (Exception $e) {}
+
     return $items;
 }
+
+/**
+ * Alias helper untuk `admin/edit-layanan.php` & `admin/tambah-layanan.php`
+ * Mengembalikan array item media dengan kunci `path`, `title`, dan `source`.
+ */
+function collect_all_media_library_items(PDO $pdo): array {
+    $raw_items = get_uploaded_media_library($pdo);
+    $mapped = [];
+    foreach ($raw_items as $it) {
+        $path = trim((string)($it['url'] ?? ''));
+        if ($path === '') {
+            continue;
+        }
+        $mapped[] = [
+            'path'   => $path,
+            'title'  => (string)($it['title'] ?? basename($path)),
+            'source' => (string)($it['category'] ?? ($it['source'] ?? 'Media')),
+        ];
+    }
+    return $mapped;
+}
+
+/**
+ * Memastikan tabel `service_images` tersedia untuk menyimpan banyak foto pada setiap layanan (`services`).
+ */
+function ensure_service_images_table(PDO $pdo): void {
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+    $ensured = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `service_images` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `service_id` INT NOT NULL,
+                `image_path` VARCHAR(500) NOT NULL,
+                `caption` VARCHAR(255) DEFAULT '',
+                `alt_text` VARCHAR(255) DEFAULT '',
+                `sort_order` INT DEFAULT 1,
+                `is_primary` TINYINT(1) DEFAULT 0,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_service_id` (`service_id`, `sort_order`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+    } catch (Throwable $e) {
+        // Abaikan jika gagal membuat tabel
+    }
+}
+
+/**
+ * Mengambil seluruh daftar foto/galeri dari suatu layanan (`service_id`), termasuk `main_image` jika belum tercatat.
+ */
+function get_service_images(PDO $pdo, int $service_id, ?string $main_image = null, string $service_name = ''): array {
+    ensure_service_images_table($pdo);
+    $images = [];
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM service_images WHERE service_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC");
+        $stmt->execute([$service_id]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as $r) {
+            $norm = sanitize_image_url((string)($r['image_path'] ?? ''), '');
+            if ($norm === '') {
+                continue;
+            }
+            $r['image_path'] = $norm;
+            $images[] = $r;
+        }
+    } catch (Throwable $e) {
+        $images = [];
+    }
+
+    // Jika main_image ada tetapi belum masuk daftar, pastikan tampil sebagai foto pertama
+    $clean_main = sanitize_image_url((string)$main_image, '');
+    if ($clean_main !== '') {
+        $exists = false;
+        foreach ($images as $im) {
+            if ($im['image_path'] === $clean_main) {
+                $exists = true;
+                break;
+            }
+        }
+        if (!$exists) {
+            array_unshift($images, [
+                'id'         => 0,
+                'service_id' => $service_id,
+                'image_path' => $clean_main,
+                'caption'    => $service_name !== '' ? $service_name : 'Gambar Utama Layanan',
+                'alt_text'   => $service_name !== '' ? $service_name : 'Gambar Layanan',
+                'sort_order' => 0,
+                'is_primary' => 1,
+            ]);
+        }
+    }
+
+    return $images;
+}
+
+/**
+ * Memastikan tabel `client_images` tersedia untuk menyimpan banyak foto/logo pada setiap entitas klien (`clients`).
+ */
+function ensure_client_images_table(PDO $pdo): void {
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+    $ensured = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `client_images` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `client_id` INT NOT NULL,
+                `image_path` VARCHAR(500) NOT NULL,
+                `caption` VARCHAR(255) DEFAULT '',
+                `alt_text` VARCHAR(255) DEFAULT '',
+                `sort_order` INT DEFAULT 1,
+                `is_primary` TINYINT(1) DEFAULT 0,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_client_id` (`client_id`, `sort_order`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+    } catch (Throwable $e) {
+        // Abaikan jika gagal membuat tabel
+    }
+}
+
+/**
+ * Mengambil seluruh daftar foto/logo dari suatu klien (`client_id`), termasuk `image_url`/`logo_url` jika belum tercatat.
+ */
+function get_client_images(PDO $pdo, int $client_id, ?string $fallback_img = null, string $client_name = ''): array {
+    ensure_client_images_table($pdo);
+    $images = [];
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM client_images WHERE client_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC");
+        $stmt->execute([$client_id]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as $r) {
+            $norm = sanitize_image_url((string)($r['image_path'] ?? ''), '');
+            if ($norm === '') {
+                continue;
+            }
+            $r['image_path'] = $norm;
+            $images[] = $r;
+        }
+    } catch (Throwable $e) {
+        $images = [];
+    }
+
+    $clean_main = sanitize_image_url((string)$fallback_img, '');
+    if ($clean_main !== '') {
+        $exists = false;
+        foreach ($images as $im) {
+            if ($im['image_path'] === $clean_main) {
+                $exists = true;
+                break;
+            }
+        }
+        if (!$exists) {
+            array_unshift($images, [
+                'id'         => 0,
+                'client_id'  => $client_id,
+                'image_path' => $clean_main,
+                'caption'    => $client_name !== '' ? $client_name : 'Logo / Dokumentasi Klien',
+                'alt_text'   => $client_name !== '' ? $client_name : 'Klien PT. KGS',
+                'sort_order' => 0,
+                'is_primary' => 1,
+            ]);
+        }
+    }
+
+    return $images;
+}
+
+/**
+ * Memastikan tabel `post_images` tersedia untuk menyimpan banyak foto dokumentasi pada setiap artikel blog (`posts`).
+ */
+function ensure_post_images_table(PDO $pdo): void {
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+    $ensured = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `post_images` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `post_id` INT NOT NULL,
+                `image_path` VARCHAR(500) NOT NULL,
+                `caption` VARCHAR(255) DEFAULT '',
+                `alt_text` VARCHAR(255) DEFAULT '',
+                `sort_order` INT DEFAULT 1,
+                `is_primary` TINYINT(1) DEFAULT 0,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_post_id` (`post_id`, `sort_order`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+    } catch (Throwable $e) {
+        // Abaikan jika gagal membuat tabel
+    }
+}
+
+/**
+ * Mengambil seluruh daftar foto dari suatu artikel (`post_id`), termasuk `featured_image` jika belum tercatat.
+ */
+function get_post_images(PDO $pdo, int $post_id, ?string $fallback_img = null, string $post_title = ''): array {
+    ensure_post_images_table($pdo);
+    $images = [];
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM post_images WHERE post_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC");
+        $stmt->execute([$post_id]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as $r) {
+            $norm = sanitize_image_url((string)($r['image_path'] ?? ''), '');
+            if ($norm === '') {
+                continue;
+            }
+            $r['image_path'] = $norm;
+            $images[] = $r;
+        }
+    } catch (Throwable $e) {
+        $images = [];
+    }
+
+    $clean_main = sanitize_image_url((string)$fallback_img, '');
+    if ($clean_main !== '') {
+        $exists = false;
+        foreach ($images as $im) {
+            if ($im['image_path'] === $clean_main) {
+                $exists = true;
+                break;
+            }
+        }
+        if (!$exists) {
+            array_unshift($images, [
+                'id'         => 0,
+                'post_id'    => $post_id,
+                'image_path' => $clean_main,
+                'caption'    => $post_title !== '' ? $post_title : 'Gambar Sampul Artikel',
+                'alt_text'   => $post_title !== '' ? $post_title : 'Artikel PT. KGS',
+                'sort_order' => 0,
+                'is_primary' => 1,
+            ]);
+        }
+    }
+
+    return $images;
+}
+
+
 
 
 

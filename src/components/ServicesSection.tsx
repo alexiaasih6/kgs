@@ -213,6 +213,18 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 matchesBidangProject(p, cat.id, cat.name)
               );
               const previewPhotos: string[] = [];
+              catServices.forEach(srv => {
+                if (srv.imageUrl && !previewPhotos.includes(srv.imageUrl)) {
+                  previewPhotos.push(srv.imageUrl);
+                }
+                if (Array.isArray(srv.images)) {
+                  srv.images.forEach(img => {
+                    if (img.imageUrl && !previewPhotos.includes(img.imageUrl)) {
+                      previewPhotos.push(img.imageUrl);
+                    }
+                  });
+                }
+              });
               catProjects.forEach(p => {
                 if (p.imageUrl && !previewPhotos.includes(p.imageUrl)) {
                   previewPhotos.push(p.imageUrl);
@@ -457,13 +469,31 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-14">
           {filteredServices.map(service => {
             const parentCat = activeCategories.find(c => c.id === service.categoryId);
+            const srvPhotos =
+              service.images && service.images.length > 0
+                ? service.images
+                : service.imageUrl
+                ? [
+                    {
+                      id: `${service.id}-cover`,
+                      imageUrl: service.imageUrl,
+                      caption: service.name,
+                      sortOrder: 1,
+                      isPrimary: true
+                    }
+                  ]
+                : [];
+            const primarySrvPhoto = srvPhotos.find(p => p.isPrimary) || srvPhotos[0];
+
             return (
               <div
                 key={service.id}
                 role="button"
                 tabIndex={0}
                 onClick={() => {
-                  if (parentCat) {
+                  if (srvPhotos.length > 0) {
+                    setSelectedModalService(service);
+                  } else if (parentCat) {
                     handleSelectBidang(parentCat);
                   } else {
                     setSelectedModalService(service);
@@ -472,48 +502,79 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    if (parentCat) {
+                    if (srvPhotos.length > 0) {
+                      setSelectedModalService(service);
+                    } else if (parentCat) {
                       handleSelectBidang(parentCat);
                     } else {
                       setSelectedModalService(service);
                     }
                   }
                 }}
-                className="bg-white rounded-2xl border border-slate-200 hover:border-blue-500 p-6 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between group cursor-pointer"
+                className="bg-white rounded-2xl border border-slate-200 hover:border-blue-500 overflow-hidden shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between group cursor-pointer"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                    <div className="p-3 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 group-hover:bg-blue-600 group-hover:text-white transition">
-                      {serviceIconMap[service.categoryId] || <Server className="w-5 h-5" />}
+                  {primarySrvPhoto && (
+                    <div className="relative h-44 w-full bg-slate-900 overflow-hidden border-b border-slate-100">
+                      <img
+                        src={primarySrvPhoto.imageUrl}
+                        alt={service.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                      <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-blue-600/95 text-white text-[10px] font-extrabold shadow">
+                        🖼️ {srvPhotos.length} Foto
+                      </span>
+                      {srvPhotos.length > 1 && (
+                        <div className="absolute bottom-2.5 left-3 flex items-center gap-1">
+                          {srvPhotos.slice(0, 4).map((th, tIdx) => (
+                            <img
+                              key={th.id || tIdx}
+                              src={th.imageUrl}
+                              alt=""
+                              className="w-8 h-6 rounded object-cover border border-white/60 shadow-2xs"
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                      {service.categoryName}
-                    </span>
-                  </div>
+                  )}
 
-                  <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-blue-600 transition mb-2">
-                    {service.name}
-                  </h3>
-
-                  <p className="text-xs text-slate-600 leading-relaxed mb-4">
-                    {service.description}
-                  </p>
-
-                  {/* Features List */}
-                  <div className="space-y-1.5 mb-5">
-                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      Cakupan Teknis:
-                    </div>
-                    {service.features.map((feat, idx) => (
-                      <div key={idx} className="flex items-start gap-2 text-xs text-slate-700">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
+                  <div className="p-6 pb-2">
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <div className="p-3 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 group-hover:bg-blue-600 group-hover:text-white transition">
+                        {serviceIconMap[service.categoryId] || <Server className="w-5 h-5" />}
                       </div>
-                    ))}
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                        {service.categoryName}
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-blue-600 transition mb-2">
+                      {service.name}
+                    </h3>
+
+                    <p className="text-xs text-slate-600 leading-relaxed mb-4">
+                      {service.description}
+                    </p>
+
+                    {/* Features List */}
+                    <div className="space-y-1.5 mb-4">
+                      <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                        Cakupan Teknis:
+                      </div>
+                      {service.features.map((feat, idx) => (
+                        <div key={idx} className="flex items-start gap-2 text-xs text-slate-700">
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{feat}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-3">
                   {/* Brands */}
                   <div className="flex flex-wrap gap-1.5">
                     {service.brands.map((brand, idx) => (
@@ -531,7 +592,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       type="button"
                       onClick={e => {
                         e.stopPropagation();
-                        if (parentCat) {
+                        if (srvPhotos.length > 0) {
+                          setSelectedModalService(service);
+                        } else if (parentCat) {
                           handleSelectBidang(parentCat);
                         } else {
                           setSelectedModalService(service);
@@ -539,7 +602,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       }}
                       className="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <span>Detail & Foto</span>
+                      <span>Detail & Foto ({srvPhotos.length || 'Galeri'})</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
                     <button

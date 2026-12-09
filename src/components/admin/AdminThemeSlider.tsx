@@ -343,9 +343,9 @@ export const AdminThemeSlider: React.FC<AdminThemeSliderProps> = ({
               </div>
               <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 shadow-2xs flex items-center justify-between gap-3 max-w-[340px]">
                 <div className="flex flex-row items-center gap-2.5 min-w-0 flex-1">
-                  {companySettings.logoUrl ? (
+                  {companySettings.footerLogo ? (
                     <img
-                      src={companySettings.logoUrl}
+                      src={companySettings.footerLogo}
                       alt={companySettings.legalName}
                       className="h-9 w-auto max-w-[90px] object-contain rounded-lg border border-slate-200 p-0.5 shrink-0 bg-white"
                     />

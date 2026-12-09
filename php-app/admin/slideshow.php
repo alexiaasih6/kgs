@@ -1,13 +1,18 @@
 <?php
 /**
  * Admin CMS: Kelola Slide Show / Galeri Multi-Gambar (`admin/slideshow.php`)
- * Mendukung CRUD Kategori Slide Show serta Upload & Manajemen Banyak Gambar (Multi-Image) di setiap halaman kategori.
+ * - Mendukung CRUD Kategori Slide Show
+ * - Upload Banyak Gambar Sekaligus (Otomatis Kompres ke WebP Kualitas Tinggi)
+ * - Pilih Gambar dari Pustaka Media (`admin/media.php`)
+ * - Input URL Gambar dari Berbagai Sumber: Google Drive, Dropbox, CDN, Website Sendiri, dll. (Tidak harus images.unsplash.com)
+ * - Live Image Preview untuk seluruh gambar hasil upload, Media Library, dan URL eksternal.
  */
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/upload.php';
 
 ensure_slideshow_tables($pdo);
+sync_and_compress_uploads_folder($pdo, false);
 
 $admin_page_title = 'Kelola Slide Show & Galeri Multi-Gambar';
 $success_msg = '';
@@ -21,6 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     try {
+        if (!empty($_POST['_post_max_size_exceeded'])) {
+            throw new RuntimeException((string)($_POST['_post_max_size_error_msg'] ?? 'Total ukuran berkas yang diunggah melebihi batas post_max_size PHP.'));
+        }
+
         // 1. SIMPAN KATEGORI BARU ATAU UPDATE KATEGORI
         if ($action === 'save_category') {
             $cat_id     = isset($_POST['id']) ? (int)$_POST['id'] : 0;
@@ -37,8 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Judul kategori dan deskripsi teknis lengkap wajib diisi.');
             }
 
-            // Cek upload file cover baru atau pilihan dari Media & Upload Gambar
-            $up = handle_image_upload('cover_file', 'slideshow', $pdo);
+            // Cek upload file cover baru (otomatis dikonversi ke WebP kualitas tinggi) atau pilihan dari Media
+            $up = handle_image_upload('cover_file', 'slideshow', $pdo, true);
             if (is_string($up) && $up !== '') {
                 $cover_url = $up;
             } elseif (is_array($up) && !empty($up['filepath'])) {
@@ -100,14 +109,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // 4. TAMBAH GAMBAR (MULTI-UPLOAD FILE DAN/ATAU INPUT URL) KE KATEGORI
+        // 4. TAMBAH GAMBAR (MULTI-UPLOAD FILE WEBP, PILIH DARI MEDIA, DAN/ATAU INPUT URL GOOGLE DRIVE / SUMBER LAINNYA)
         elseif ($action === 'add_images') {
             $cat_id        = (int)($_POST['category_id'] ?? 0);
             $default_cap   = clean_plain_text((string)($_POST['caption'] ?? ''), 250);
             $default_alt   = clean_plain_text((string)($_POST['alt_text'] ?? ''), 250);
             $base_sort     = isset($_POST['sort_order']) ? (int)$_POST['sort_order'] : 1;
             $make_primary  = isset($_POST['is_primary']) ? 1 : 0;
-            $url_input     = sanitize_image_url((string)($_POST['image_url_input'] ?? ''), '');
+            $raw_url_input = trim((string)($_POST['image_url_input'] ?? ''));
 
             if ($cat_id <= 0) {
                 throw new RuntimeException('Pilih kategori Slide Show terlebih dahulu.');
@@ -123,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $added_paths = [];
 
-            // Proses Multi-File Upload (`gallery_files[]`)
+            // 4a. Proses Multi-File Upload (`gallery_files[]`) -> Otomatis Kompres ke WebP Kualitas Tinggi
             if (!empty($_FILES['gallery_files']['name']) && is_array($_FILES['gallery_files']['name'])) {
                 $file_count = count($_FILES['gallery_files']['name']);
                 for ($i = 0; $i < $file_count; $i++) {
@@ -137,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'error'    => $_FILES['gallery_files']['error'][$i],
                         'size'     => $_FILES['gallery_files']['size'][$i],
                     ];
-                    $up = secure_upload_image($single_file, 'uploads/slideshow', $pdo);
+                    $up = secure_upload_image($single_file, 'uploads/slideshow', $pdo, true);
                     if (!$up['ok']) {
                         throw new RuntimeException($up['error'] ?? 'Gagal mengunggah salah satu file gambar.');
                     }
@@ -145,18 +154,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            // Proses Input URL Gambar atau Pilihan dari Media & Upload Gambar jika diisi
-            if ($url_input !== '') {
-                $added_paths[] = $url_input;
+            // 4b. Proses Input URL Gambar (mendukung 1 URL atau banyak URL dipisahkan baris baru, termasuk Google Drive, Dropbox, Path Media, dll.)
+            if ($raw_url_input !== '') {
+                $lines = preg_split('/[\r\n]+/', $raw_url_input) ?: [$raw_url_input];
+                foreach ($lines as $line) {
+                    $clean_line = sanitize_image_url(trim($line), '');
+                    if ($clean_line !== '') {
+                        $added_paths[] = $clean_line;
+                    }
+                }
+            }
+
+            // 4c. Proses Pilihan Gambar dari Modal Pustaka Media (`selected_media_paths[]` atau `gallery_files_from_media`)
+            if (!empty($_POST['selected_media_paths']) && is_array($_POST['selected_media_paths'])) {
+                foreach ($_POST['selected_media_paths'] as $mp) {
+                    $clean_mp = sanitize_image_url((string)$mp, '');
+                    if ($clean_mp !== '' && !in_array($clean_mp, $added_paths, true)) {
+                        $added_paths[] = $clean_mp;
+                    }
+                }
             } elseif (!empty($_POST['gallery_files_from_media'])) {
                 $from_media_val = sanitize_image_url((string)$_POST['gallery_files_from_media'], '');
-                if ($from_media_val !== '') {
+                if ($from_media_val !== '' && !in_array($from_media_val, $added_paths, true)) {
                     $added_paths[] = $from_media_val;
                 }
             }
 
             if (empty($added_paths)) {
-                throw new RuntimeException('Pilih minimal 1 file gambar untuk diunggah atau masukkan URL gambar yang valid.');
+                throw new RuntimeException('Pilih minimal 1 file gambar untuk diunggah, pilih dari Pustaka Media, atau masukkan URL gambar yang valid (Google Drive, Dropbox, CDN, atau path uploads/).');
             }
 
             if ($make_primary === 1) {
@@ -180,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $success_msg = count($added_paths) . ' gambar berhasil ditambahkan ke kategori "' . $cat_info['title'] . '".';
         }
 
-        // 5. UPDATE CAPTION / ALT / URUTAN / FILE GAMBAR TERTENTU
+        // 5. UPDATE CAPTION / ALT / URUTAN / FILE / URL GAMBAR TERTENTU
         elseif ($action === 'update_image') {
             $img_id     = (int)($_POST['image_id'] ?? 0);
             $cat_id     = (int)($_POST['category_id'] ?? 0);
@@ -195,8 +220,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('ID gambar tidak valid.');
             }
 
-            // Cek jika admin mengunggah file pengganti atau memilih dari Media & Upload Gambar untuk gambar ini
-            $up = handle_image_upload('replace_image_file', 'slideshow', $pdo);
+            // Cek jika admin mengunggah file pengganti (otomatis dikonversi ke WebP) atau memilih dari Media
+            $up = handle_image_upload('replace_image_file', 'slideshow', $pdo, true);
             if (is_string($up) && $up !== '') {
                 $image_path = $up;
             } elseif (is_array($up) && !empty($up['filepath'])) {
@@ -204,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($image_path === '') {
-                throw new RuntimeException('Path atau URL gambar tidak boleh kosong atau menggunakan protokol yang tidak diizinkan.');
+                throw new RuntimeException('Path atau URL gambar tidak boleh kosong atau menggunakan format URL yang tidak valid.');
             }
 
             $stmt = $pdo->prepare("UPDATE slideshow_images SET image_path = ?, caption = ?, alt_text = ?, sort_order = ? WHERE id = ? AND category_id = ?");
@@ -218,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             mark_db_modified($pdo);
-            $success_msg = 'Detail gambar slide berhasil diperbarui.';
+            $success_msg = 'Detail & preview gambar slide berhasil diperbarui.';
         }
 
         // 6. JADIKAN GAMBAR SEBAGAI SAMPUL UTAMA (PRIMARY COVER)
@@ -273,6 +298,40 @@ foreach ($categories as $c) {
     }
 }
 
+// Ambil pustaka media dari tabel `media` + gambar dari kategori slideshow untuk Modal Pemilih Media
+$media_library_items = [];
+$seen_media_paths = [];
+try {
+    $m_rows = $pdo->query("SELECT * FROM media ORDER BY id DESC")->fetchAll();
+    foreach ($m_rows as $mr) {
+        $p = trim((string)($mr['filepath'] ?? ''));
+        if ($p === '' || isset($seen_media_paths[$p])) continue;
+        $seen_media_paths[$p] = true;
+        $media_library_items[] = [
+            'id'      => 'm-' . (int)$mr['id'],
+            'title'   => (string)($mr['original_name'] ?: $mr['filename']),
+            'path'    => $p,
+            'preview' => resolve_image_src($p, true),
+            'source'  => 'Media Manager',
+        ];
+    }
+} catch (Throwable $e) {}
+
+foreach ($categories as $cat_item) {
+    foreach (($cat_item['images'] ?? []) as $cimg) {
+        $p = trim((string)($cimg['image_path'] ?? ''));
+        if ($p === '' || isset($seen_media_paths[$p])) continue;
+        $seen_media_paths[$p] = true;
+        $media_library_items[] = [
+            'id'      => 'ss-' . (int)($cimg['id'] ?? 0),
+            'title'   => (string)($cimg['caption'] ?: $cat_item['title']),
+            'path'    => $p,
+            'preview' => resolve_image_src($p, true),
+            'source'  => 'Slide Show: ' . $cat_item['title'],
+        ];
+    }
+}
+
 require_once __DIR__ . '/layout-header.php';
 ?>
 
@@ -281,16 +340,19 @@ require_once __DIR__ . '/layout-header.php';
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 text-[11px] font-extrabold uppercase tracking-wider mb-2">
-                🖼️ Modul Slide Show & Galeri Multi-Gambar
+                🖼️ Modul Slide Show • Multi-Source Image Preview (Upload WebP, Media Library, Google Drive &amp; URL Lainnya)
             </div>
             <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
                 Kelola Halaman Slide Show Infrastruktur
             </h1>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                Kelola kategori halaman Slide Show (Self Supporting Tower Monopole, Fiber Optik, Guy Wire Tower, Lightning Protector, IP-PBX, Wireless, Access Door) serta tambahkan banyak gambar di setiap halaman.
+                Tampilkan &amp; kelola gambar dari hasil upload langsung (otomatis WebP), pilih dari <strong>Media Library</strong>, atau tempel URL gambar dari <strong>Google Drive</strong>, Dropbox, maupun website lainnya.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a href="media.php" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-xs">
+                🖼️ Buka Media Manager (Bulk WebP)
+            </a>
             <a href="../slideshow.php" target="_blank" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white text-xs font-bold transition shadow-xs">
                 Lihat Halaman Slide Show Publik &nearr;
             </a>
@@ -329,12 +391,15 @@ require_once __DIR__ . '/layout-header.php';
                     <?php foreach ($categories as $cat):
                         $is_selected = ((int)$cat['id'] === $selected_cat_id);
                         $img_count = count($cat['images'] ?? []);
+                        $raw_cat_cover = !empty($cat['cover_image']) ? $cat['cover_image'] : (!empty($cat['images'][0]['image_path']) ? $cat['images'][0]['image_path'] : 'assets/images/slides/telecom-1.svg');
+                        $cat_cover_src = resolve_image_src((string)$raw_cat_cover, true, '../assets/images/slides/telecom-1.svg');
                     ?>
                         <div class="p-3.5 rounded-xl border transition <?= $is_selected ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-800 hover:border-slate-300' ?>">
                             <div class="flex items-start gap-3">
-                                <img src="<?= e($cat['cover_image'] ?: 'https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=400&q=80') ?>"
+                                <img src="<?= e($cat_cover_src) ?>"
                                      alt="<?= e($cat['title']) ?>"
-                                     class="w-14 h-11 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700">
+                                     onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w800';}else{this.src='../assets/images/slides/telecom-1.svg';}"
+                                     class="w-16 h-12 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-900">
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center gap-1.5 flex-wrap">
                                         <a href="slideshow.php?category_id=<?= (int)$cat['id'] ?>"
@@ -358,7 +423,7 @@ require_once __DIR__ . '/layout-header.php';
                                         </a>
                                         <a href="slideshow.php?category_id=<?= (int)$cat['id'] ?>&edit_id=<?= (int)$cat['id'] ?>#form-kategori"
                                            class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold border border-amber-200 transition">
-                                            Edit Teks
+                                            Edit Teks &amp; Cover
                                         </a>
                                         <a href="../slideshow-detail.php?slug=<?= rawurlencode((string)$cat['slug']) ?>"
                                            target="_blank"
@@ -438,19 +503,47 @@ require_once __DIR__ . '/layout-header.php';
 
                     <div>
                         <label class="block font-bold text-slate-700 dark:text-slate-200 mb-1">Deskripsi Teknis Lengkap *</label>
-                        <textarea name="full_description" rows="7" required
+                        <textarea name="full_description" rows="6" required
                                   placeholder="Tulis penjelasan lengkap kategori di sini..."
                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"><?= e($edit_category['full_description'] ?? '') ?></textarea>
                     </div>
 
-                    <div>
-                        <label class="block font-bold text-slate-700 dark:text-slate-200 mb-1">Upload Gambar Sampul (Cover) atau Isi URL</label>
-                        <input type="file" name="cover_file" accept=".jpg,.jpeg,.png,.webp,.svg"
-                               class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-bold mb-2">
-                        <input type="text" name="cover_image"
+                    <div class="space-y-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="block font-bold text-slate-700 dark:text-slate-200">Gambar Sampul (Cover) Kategori</label>
+                            <button type="button"
+                                    onclick="window.openKgsSlideshowMediaModal('cover')"
+                                    class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer">
+                                🖼️ Pilih dari Media Library
+                            </button>
+                        </div>
+
+                        <input type="file" name="cover_file" accept=".jpg,.jpeg,.png,.webp,.gif"
+                               onchange="window.previewLocalFile(this, 'kgsCatCoverPreviewImg', 'kgsCatCoverPreviewBox')"
+                               class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white file:font-bold">
+
+                        <input type="text" name="cover_image" id="kgsCatCoverInput"
                                value="<?= e($edit_category['cover_image'] ?? '') ?>"
-                               placeholder="Atau tempel URL gambar sampul (https://... atau uploads/slideshow/...)"
-                               class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
+                               oninput="window.updateLiveImagePreview(this.value, 'kgsCatCoverPreviewImg', 'kgsCatCoverPreviewBox')"
+                               placeholder="Atau tempel URL Google Drive / Media / uploads/... / https://..."
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-mono">
+
+                        <?php
+                        $init_cover_val = trim((string)($edit_category['cover_image'] ?? ''));
+                        $init_cover_src = $init_cover_val !== '' ? resolve_image_src($init_cover_val, true) : '';
+                        ?>
+                        <div id="kgsCatCoverPreviewBox" class="<?= $init_cover_src !== '' ? '' : 'hidden' ?> rounded-xl overflow-hidden border border-slate-200 bg-slate-950">
+                            <div class="aspect-16/9 w-full overflow-hidden flex items-center justify-center">
+                                <img id="kgsCatCoverPreviewImg"
+                                     src="<?= e($init_cover_src) ?>"
+                                     alt="Preview Cover"
+                                     onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1200';}"
+                                     class="w-full h-full object-cover">
+                            </div>
+                            <div class="px-3 py-1 bg-slate-900 text-emerald-400 text-[10px] font-bold">
+                                ✓ Pratinjau Gambar Sampul (Cover)
+                            </div>
+                        </div>
                     </div>
 
                     <label class="inline-flex items-center gap-2 cursor-pointer">
@@ -499,32 +592,59 @@ require_once __DIR__ . '/layout-header.php';
                         </a>
                     </div>
 
-                    <form method="post" enctype="multipart/form-data" class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-700 space-y-4 text-xs sm:text-sm">
+                    <form method="post" enctype="multipart/form-data" id="kgsAddSlideshowImagesForm" class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-700 space-y-4 text-xs sm:text-sm">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="add_images">
                         <input type="hidden" name="category_id" value="<?= (int)$active_category['id'] ?>">
+                        <div id="kgsSelectedMediaHiddenInputs"></div>
 
-                        <h3 class="font-extrabold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-                            <span>📤 Tambah Beberapa Gambar Baru ke Halaman "<?= e($active_category['title']) ?>"</span>
-                        </h3>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-extrabold text-slate-900 dark:text-white text-sm flex items-center gap-2">
+                                <span>📤 Tambah Gambar ke Halaman "<?= e($active_category['title']) ?>"</span>
+                            </h3>
+                            <button type="button"
+                                    onclick="window.openKgsSlideshowMediaModal('gallery')"
+                                    class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer inline-flex items-center gap-1.5">
+                                <span>🖼️ Pilih dari Media Library (<?= count($media_library_items) ?>)</span>
+                            </button>
+                        </div>
 
                         <div class="grid sm:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                                    Pilih File Gambar (Bisa Pilih Banyak File Sekaligus)
+                            <div class="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                                <label class="block font-bold text-slate-700 dark:text-slate-200">
+                                    1. Upload File Gambar (Bisa Banyak File Sekaligus)
                                 </label>
-                                <input type="file" name="gallery_files[]" multiple accept=".jpg,.jpeg,.png,.webp,.svg"
+                                <input type="file" name="gallery_files[]" multiple accept=".jpg,.jpeg,.png,.webp,.gif"
+                                       onchange="window.previewMultipleLocalFiles(this, 'kgsNewSlidePreviewGrid')"
                                        class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white file:font-bold">
-                                <span class="text-[11px] text-slate-400 block mt-1">Format: JPG, PNG, WEBP, SVG (Maks 5MB/file).</span>
+                                <span class="text-[11px] text-emerald-700 font-semibold block">
+                                    ⚡ Otomatis dikompresi ke WebP kualitas tinggi saat diunggah.
+                                </span>
                             </div>
-                            <div>
-                                <label class="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                                    Atau Masukkan URL Gambar Eksternal
+
+                            <div class="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                                <label class="block font-bold text-slate-700 dark:text-slate-200">
+                                    2. Atau Masukkan URL Gambar (Google Drive, Media, CDN, dll.)
                                 </label>
-                                <input type="text" name="image_url_input"
-                                       placeholder="https://images.unsplash.com/..."
-                                       class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                                <textarea name="image_url_input" id="kgsAddUrlTextarea" rows="2"
+                                          oninput="window.previewUrlTextarea(this.value, 'kgsNewSlidePreviewGrid')"
+                                          placeholder="Tempel link Google Drive (drive.google.com/file/d/...), path uploads/..., atau URL gambar apapun (bisa banyak baris)"
+                                          class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs"></textarea>
+                                <span class="text-[11px] text-slate-500 block">
+                                    Mendukung Google Drive, Dropbox, domain sendiri, &amp; path <code>uploads/...</code>
+                                </span>
                             </div>
+                        </div>
+
+                        <!-- Live Preview Grid untuk Gambar yang Akan Ditambahkan (dari Upload, Media Library, atau URL) -->
+                        <div id="kgsNewSlidePreviewWrap" class="hidden bg-slate-900 rounded-2xl p-4 space-y-2.5">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-extrabold text-emerald-400">✓ Preview Gambar yang Akan Ditambahkan ke Slide Show:</span>
+                                <button type="button" onclick="window.clearNewSlideSelections()" class="text-[11px] text-slate-300 hover:text-white underline cursor-pointer">
+                                    Reset Pilihan
+                                </button>
+                            </div>
+                            <div id="kgsNewSlidePreviewGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
                         </div>
 
                         <div class="grid sm:grid-cols-3 gap-3">
@@ -562,15 +682,20 @@ require_once __DIR__ . '/layout-header.php';
 
                         <?php if (empty($cat_images)): ?>
                             <div class="p-8 rounded-2xl border border-dashed border-slate-300 text-center text-xs text-slate-500">
-                                Belum ada gambar pada kategori ini. Gunakan formulir di atas untuk mengunggah gambar.
+                                Belum ada gambar pada kategori ini. Gunakan formulir di atas untuk mengunggah gambar, memilih dari Media Library, atau menempelkan URL gambar.
                             </div>
                         <?php else: ?>
                             <div class="space-y-3">
-                                <?php foreach ($cat_images as $idx => $img): ?>
+                                <?php foreach ($cat_images as $idx => $img):
+                                    $slide_id = (int)$img['id'];
+                                    $slide_preview_src = resolve_image_src((string)$img['image_path'], true, '../assets/images/slides/telecom-1.svg');
+                                ?>
                                     <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 flex flex-col sm:flex-row gap-4 items-start">
-                                        <div class="relative w-full sm:w-40 aspect-16/10 rounded-xl overflow-hidden bg-slate-900 shrink-0 border border-slate-200 dark:border-slate-700">
-                                            <img src="<?= e($img['image_path']) ?>"
+                                        <div class="relative w-full sm:w-44 aspect-16/10 rounded-xl overflow-hidden bg-slate-900 shrink-0 border border-slate-200 dark:border-slate-700">
+                                            <img id="kgsSlideImgPreview_<?= $slide_id ?>"
+                                                 src="<?= e($slide_preview_src) ?>"
                                                  alt="<?= e($img['alt_text'] ?? $active_category['title']) ?>"
+                                                 onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1200';}"
                                                  class="w-full h-full object-cover">
                                             <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
                                                 Slide #<?= $idx + 1 ?>
@@ -586,7 +711,7 @@ require_once __DIR__ . '/layout-header.php';
                                             <form method="post" enctype="multipart/form-data" class="space-y-2.5 text-xs">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="action" value="update_image">
-                                                <input type="hidden" name="image_id" value="<?= (int)$img['id'] ?>">
+                                                <input type="hidden" name="image_id" value="<?= $slide_id ?>">
                                                 <input type="hidden" name="category_id" value="<?= (int)$active_category['id'] ?>">
 
                                                 <div class="grid sm:grid-cols-4 gap-2">
@@ -606,14 +731,23 @@ require_once __DIR__ . '/layout-header.php';
 
                                                 <div class="grid sm:grid-cols-2 gap-2">
                                                     <div>
-                                                        <label class="block text-[11px] font-bold text-slate-500 mb-0.5">Path / URL Gambar</label>
-                                                        <input type="text" name="image_path"
+                                                        <div class="flex items-center justify-between mb-0.5">
+                                                            <label class="block text-[11px] font-bold text-slate-500">Path Media / URL (Google Drive, dll.)</label>
+                                                            <button type="button"
+                                                                    onclick="window.openKgsSlideshowMediaModal('replace_<?= $slide_id ?>')"
+                                                                    class="text-[10px] font-extrabold text-indigo-600 hover:underline cursor-pointer">
+                                                                🖼️ Pilih dari Media
+                                                            </button>
+                                                        </div>
+                                                        <input type="text" name="image_path" id="kgsSlideInputPath_<?= $slide_id ?>"
                                                                value="<?= e($img['image_path']) ?>"
-                                                               class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
+                                                               oninput="window.updateLiveImagePreview(this.value, 'kgsSlideImgPreview_<?= $slide_id ?>', null)"
+                                                               class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-[11px]">
                                                     </div>
                                                     <div>
-                                                        <label class="block text-[11px] font-bold text-slate-500 mb-0.5">Ganti File Gambar (Opsional)</label>
-                                                        <input type="file" name="replace_image_file" accept=".jpg,.jpeg,.png,.webp,.svg"
+                                                        <label class="block text-[11px] font-bold text-slate-500 mb-0.5">Atau Upload File Baru (Auto WebP)</label>
+                                                        <input type="file" name="replace_image_file" accept=".jpg,.jpeg,.png,.webp,.gif"
+                                                               onchange="window.previewLocalFile(this, 'kgsSlideImgPreview_<?= $slide_id ?>', null)"
                                                                class="w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-100 file:text-slate-700 file:font-bold">
                                                     </div>
                                                 </div>
@@ -621,8 +755,8 @@ require_once __DIR__ . '/layout-header.php';
                                                 <input type="hidden" name="alt_text" value="<?= e($img['alt_text'] ?? $img['caption'] ?? $active_category['title']) ?>">
 
                                                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
-                                                        Simpan Slide
+                                                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
+                                                        Simpan Perubahan Slide
                                                     </button>
                                                 </div>
                                             </form>
@@ -632,7 +766,7 @@ require_once __DIR__ . '/layout-header.php';
                                                     <form method="post" class="inline">
                                                         <?= csrf_field() ?>
                                                         <input type="hidden" name="action" value="set_primary_image">
-                                                        <input type="hidden" name="image_id" value="<?= (int)$img['id'] ?>">
+                                                        <input type="hidden" name="image_id" value="<?= $slide_id ?>">
                                                         <input type="hidden" name="category_id" value="<?= (int)$active_category['id'] ?>">
                                                         <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold cursor-pointer">
                                                             ★ Jadikan Cover Utama
@@ -643,7 +777,7 @@ require_once __DIR__ . '/layout-header.php';
                                                 <form method="post" class="inline" onsubmit="return confirm('Hapus gambar slide ini dari galeri?');">
                                                     <?= csrf_field() ?>
                                                     <input type="hidden" name="action" value="delete_image">
-                                                    <input type="hidden" name="image_id" value="<?= (int)$img['id'] ?>">
+                                                    <input type="hidden" name="image_id" value="<?= $slide_id ?>">
                                                     <input type="hidden" name="category_id" value="<?= (int)$active_category['id'] ?>">
                                                     <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold cursor-pointer">
                                                         🗑️ Hapus Gambar
@@ -661,5 +795,351 @@ require_once __DIR__ . '/layout-header.php';
         </div>
     </div>
 </div>
+
+<!-- Modal Pemilih Gambar dari Pustaka Media (`admin/media.php`) -->
+<div id="kgsSlideshowMediaModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) window.closeKgsSlideshowMediaModal()">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+        <div class="p-5 bg-slate-900 text-white flex items-center justify-between gap-4">
+            <div>
+                <span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold uppercase tracking-wider">
+                    Pustaka Media Terpusat
+                </span>
+                <h3 class="text-base font-extrabold text-white mt-0.5">
+                    🖼️ Pilih Gambar dari Media Manager / Galeri
+                </h3>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="media.php" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs">
+                    + Upload Gambar Baru di Media.php
+                </a>
+                <button type="button" onclick="window.closeKgsSlideshowMediaModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer">
+                    ✕
+                </button>
+            </div>
+        </div>
+
+        <div class="p-4 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+            <input type="text" id="kgsMediaModalSearch" oninput="window.filterKgsMediaModal(this.value)"
+                   placeholder="Cari nama file atau sumber gambar..."
+                   class="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+            <span class="text-[11px] text-slate-500 font-semibold">
+                Klik satu atau beberapa gambar di bawah ini untuk memilih
+            </span>
+        </div>
+
+        <div class="p-4 overflow-y-auto flex-1">
+            <?php if (empty($media_library_items)): ?>
+                <div class="py-12 text-center text-slate-400">
+                    Belum ada gambar di Pustaka Media. Silakan unggah gambar melalui <strong>Media Manager</strong> terlebih dahulu.
+                </div>
+            <?php else: ?>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5" id="kgsMediaModalGrid">
+                    <?php foreach ($media_library_items as $m_item): ?>
+                        <div class="kgs-media-modal-card group rounded-2xl border-2 border-slate-200 hover:border-blue-500 overflow-hidden cursor-pointer flex flex-col justify-between bg-white dark:bg-slate-800 transition"
+                             data-path="<?= e($m_item['path']) ?>"
+                             data-preview="<?= e($m_item['preview']) ?>"
+                             data-title="<?= e(strtolower($m_item['title'] . ' ' . $m_item['source'] . ' ' . $m_item['path'])) ?>"
+                             onclick="window.handleClickKgsMediaCard(this)">
+                            <div class="relative h-32 bg-slate-900 overflow-hidden">
+                                <img src="<?= e($m_item['preview']) ?>"
+                                     alt="<?= e($m_item['title']) ?>"
+                                     loading="lazy"
+                                     onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w800';}"
+                                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                                <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/85 text-white font-bold text-[9px] truncate max-w-[85%]">
+                                    <?= e($m_item['source']) ?>
+                                </span>
+                                <span class="kgs-media-check-badge hidden absolute top-2 right-2 w-6 h-6 rounded-full bg-blue-600 text-white font-extrabold flex items-center justify-center shadow">
+                                    ✓
+                                </span>
+                            </div>
+                            <div class="p-2.5 space-y-1">
+                                <div class="font-bold text-slate-800 dark:text-slate-100 truncate" title="<?= e($m_item['title']) ?>">
+                                    <?= e($m_item['title']) ?>
+                                </div>
+                                <div class="font-mono text-[10px] text-slate-400 truncate">
+                                    <?= e($m_item['path']) ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <div class="p-4 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+            <span id="kgsMediaModalCountInfo" class="text-xs font-bold text-slate-600 dark:text-slate-300">
+                0 gambar dipilih
+            </span>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="window.closeKgsSlideshowMediaModal()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" onclick="window.confirmKgsSlideshowMediaSelection()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold cursor-pointer">
+                    ✓ Gunakan Gambar Terpilih
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var currentModalMode = null; // 'cover' | 'gallery' | 'replace_<id>'
+    var selectedMediaItems = []; // [{path, preview}]
+
+    window.resolvePreviewUrlJs = function(rawUrl) {
+        var u = (rawUrl || '').trim();
+        if (!u) return '';
+        if (/^https?:\/\/(?:drive|docs)\.google\.com\//i.test(u)) {
+            var m = u.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/) || u.match(/[?&]id=([a-zA-Z0-9_-]{10,})/) || u.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+            if (m && m[1]) {
+                return 'https://lh3.googleusercontent.com/d/' + m[1] + '=w1600';
+            }
+        }
+        if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(u)) {
+            return u.replace(/([?&])dl=0\b/, '$1raw=1');
+        }
+        if (/^https?:\/\//i.test(u) || /^data:image\//i.test(u) || /^blob:/i.test(u)) {
+            return u;
+        }
+        return '../' + u.replace(/^(?:\.\.\/|\.\/|\/)+/, '');
+    };
+
+    window.updateLiveImagePreview = function(val, imgId, boxId) {
+        var img = document.getElementById(imgId);
+        var box = boxId ? document.getElementById(boxId) : null;
+        if (!img) return;
+        var resolved = window.resolvePreviewUrlJs(val);
+        if (!resolved) {
+            if (box) box.classList.add('hidden');
+            return;
+        }
+        img.src = resolved;
+        if (box) box.classList.remove('hidden');
+    };
+
+    window.previewLocalFile = function(input, imgId, boxId) {
+        if (!input.files || !input.files[0]) return;
+        var url = URL.createObjectURL(input.files[0]);
+        var img = document.getElementById(imgId);
+        var box = boxId ? document.getElementById(boxId) : null;
+        if (img) img.src = url;
+        if (box) box.classList.remove('hidden');
+    };
+
+    function renderNewSlidePreviewCards(srcs) {
+        var wrap = document.getElementById('kgsNewSlidePreviewWrap');
+        var grid = document.getElementById('kgsNewSlidePreviewGrid');
+        if (!wrap || !grid) return;
+        grid.innerHTML = '';
+        if (!srcs || srcs.length === 0) {
+            wrap.classList.add('hidden');
+            return;
+        }
+        srcs.forEach(function(item) {
+            var div = document.createElement('div');
+            div.className = 'rounded-xl overflow-hidden border border-slate-700 bg-slate-950 aspect-16/10 relative';
+            var img = document.createElement('img');
+            img.src = item.preview;
+            img.className = 'w-full h-full object-cover';
+            img.onerror = function() {
+                if (this.src.indexOf('googleusercontent.com/d/') !== -1) {
+                    var id = this.src.split('/d/')[1].split('=')[0];
+                    this.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w1200';
+                }
+            };
+            var badge = document.createElement('span');
+            badge.className = 'absolute bottom-1 left-1 right-1 px-1.5 py-0.5 rounded bg-slate-900/85 text-white text-[9px] font-mono truncate';
+            badge.textContent = item.label || 'Preview';
+            div.appendChild(img);
+            div.appendChild(badge);
+            grid.appendChild(div);
+        });
+        wrap.classList.remove('hidden');
+    }
+
+    function compressLocalFileToWebP(file) {
+        return new Promise(function(resolve) {
+            if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/gif') {
+                resolve(file);
+                return;
+            }
+            var img = new Image();
+            var objUrl = URL.createObjectURL(file);
+            img.onload = function() {
+                URL.revokeObjectURL(objUrl);
+                var maxDim = 2400;
+                var w = img.naturalWidth || img.width;
+                var h = img.naturalHeight || img.height;
+                if (w <= 0 || h <= 0) {
+                    resolve(file);
+                    return;
+                }
+                if (w > maxDim || h > maxDim) {
+                    var ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.max(1, Math.round(w * ratio));
+                    h = Math.max(1, Math.round(h * ratio));
+                }
+                var canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                var ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    resolve(file);
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, w, h);
+                canvas.toBlob(function(blob) {
+                    if (!blob) {
+                        resolve(file);
+                        return;
+                    }
+                    var base = file.name.replace(/\.[^/.]+$/, '');
+                    resolve(new File([blob], base + '.webp', { type: 'image/webp', lastModified: Date.now() }));
+                }, 'image/webp', 0.88);
+            };
+            img.onerror = function() {
+                URL.revokeObjectURL(objUrl);
+                resolve(file);
+            };
+            img.src = objUrl;
+        });
+    }
+
+    window.previewMultipleLocalFiles = async function(input) {
+        if (!input.files || input.files.length === 0) return;
+        var rawFiles = Array.from(input.files);
+        var list = [];
+        rawFiles.forEach(function(f) {
+            list.push({ preview: URL.createObjectURL(f), label: f.name + ' (WebP HQ)' });
+        });
+        renderNewSlidePreviewCards(list);
+
+        // Kompresi otomatis file di input menjadi WebP kualitas tinggi agar ukuran pengiriman form ringan & tidak melebihi post_max_size PHP
+        if (window.DataTransfer) {
+            try {
+                var dt = new DataTransfer();
+                for (var i = 0; i < rawFiles.length; i++) {
+                    var compressed = await compressLocalFileToWebP(rawFiles[i]);
+                    dt.items.add(compressed);
+                }
+                input.files = dt.files;
+            } catch (e) {}
+        }
+    };
+
+    window.previewUrlTextarea = function(val) {
+        var lines = (val || '').split(/[\r\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+        var list = lines.map(function(line) {
+            return { preview: window.resolvePreviewUrlJs(line), label: line };
+        });
+        renderNewSlidePreviewCards(list);
+    };
+
+    window.clearNewSlideSelections = function() {
+        selectedMediaItems = [];
+        var hiddenWrap = document.getElementById('kgsSelectedMediaHiddenInputs');
+        if (hiddenWrap) hiddenWrap.innerHTML = '';
+        var urlArea = document.getElementById('kgsAddUrlTextarea');
+        if (urlArea) urlArea.value = '';
+        renderNewSlidePreviewCards([]);
+    };
+
+    window.openKgsSlideshowMediaModal = function(mode) {
+        currentModalMode = mode;
+        selectedMediaItems = [];
+        document.querySelectorAll('.kgs-media-modal-card').forEach(function(card) {
+            card.classList.remove('border-blue-600', 'ring-2', 'ring-blue-500/30');
+            var b = card.querySelector('.kgs-media-check-badge');
+            if (b) b.classList.add('hidden');
+        });
+        var info = document.getElementById('kgsMediaModalCountInfo');
+        if (info) info.textContent = '0 gambar dipilih';
+        var modal = document.getElementById('kgsSlideshowMediaModal');
+        if (modal) modal.classList.remove('hidden');
+    };
+
+    window.closeKgsSlideshowMediaModal = function() {
+        var modal = document.getElementById('kgsSlideshowMediaModal');
+        if (modal) modal.classList.add('hidden');
+    };
+
+    window.filterKgsMediaModal = function(q) {
+        var term = (q || '').toLowerCase().trim();
+        document.querySelectorAll('.kgs-media-modal-card').forEach(function(card) {
+            var t = card.getAttribute('data-title') || '';
+            card.style.display = (!term || t.indexOf(term) !== -1) ? '' : 'none';
+        });
+    };
+
+    window.handleClickKgsMediaCard = function(card) {
+        var path = card.getAttribute('data-path') || '';
+        var preview = card.getAttribute('data-preview') || '';
+        if (!path) return;
+
+        // Jika mode single ('cover' atau 'replace_<id>'), langsung pilih dan konfirmasi
+        if (currentModalMode !== 'gallery') {
+            selectedMediaItems = [{ path: path, preview: preview }];
+            window.confirmKgsSlideshowMediaSelection();
+            return;
+        }
+
+        // Mode multi-select untuk 'gallery'
+        var idx = selectedMediaItems.findIndex(function(x) { return x.path === path; });
+        var badge = card.querySelector('.kgs-media-check-badge');
+        if (idx !== -1) {
+            selectedMediaItems.splice(idx, 1);
+            card.classList.remove('border-blue-600', 'ring-2', 'ring-blue-500/30');
+            if (badge) badge.classList.add('hidden');
+        } else {
+            selectedMediaItems.push({ path: path, preview: preview });
+            card.classList.add('border-blue-600', 'ring-2', 'ring-blue-500/30');
+            if (badge) badge.classList.remove('hidden');
+        }
+        var info = document.getElementById('kgsMediaModalCountInfo');
+        if (info) info.textContent = selectedMediaItems.length + ' gambar dipilih';
+    };
+
+    window.confirmKgsSlideshowMediaSelection = function() {
+        if (selectedMediaItems.length === 0) {
+            window.closeKgsSlideshowMediaModal();
+            return;
+        }
+        if (currentModalMode === 'cover') {
+            var chosen = selectedMediaItems[0];
+            var coverInp = document.getElementById('kgsCatCoverInput');
+            if (coverInp) {
+                coverInp.value = chosen.path;
+                window.updateLiveImagePreview(chosen.path, 'kgsCatCoverPreviewImg', 'kgsCatCoverPreviewBox');
+            }
+        } else if (currentModalMode && currentModalMode.indexOf('replace_') === 0) {
+            var slideId = currentModalMode.replace('replace_', '');
+            var chosenSlide = selectedMediaItems[0];
+            var pathInp = document.getElementById('kgsSlideInputPath_' + slideId);
+            if (pathInp) {
+                pathInp.value = chosenSlide.path;
+                window.updateLiveImagePreview(chosenSlide.path, 'kgsSlideImgPreview_' + slideId, null);
+            }
+        } else if (currentModalMode === 'gallery') {
+            var hiddenWrap = document.getElementById('kgsSelectedMediaHiddenInputs');
+            if (hiddenWrap) {
+                hiddenWrap.innerHTML = '';
+                selectedMediaItems.forEach(function(item) {
+                    var inp = document.createElement('input');
+                    inp.type = 'hidden';
+                    inp.name = 'selected_media_paths[]';
+                    inp.value = item.path;
+                    hiddenWrap.appendChild(inp);
+                });
+            }
+            renderNewSlidePreviewCards(selectedMediaItems.map(function(item) {
+                return { preview: item.preview, label: item.path };
+            }));
+        }
+        window.closeKgsSlideshowMediaModal();
+    };
+})();
+</script>
 
 <?php require_once __DIR__ . '/layout-footer.php'; ?>

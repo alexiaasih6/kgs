@@ -27,9 +27,19 @@ import {
   Plus,
   Trash2,
   Upload,
+  FolderOpen,
   X,
   Star
 } from 'lucide-react';
+import {
+  MediaLibraryPickerModal,
+  MediaLibraryItem,
+  compressImageToWebPDataUrl,
+  normalizeUniversalImageUrl,
+  handleUniversalImgError,
+  extractImageFilesFromDataTransfer,
+  recordUploadedMedia
+} from './admin/MediaLibraryPickerModal';
 
 interface PortfolioSectionProps {
   onRequestQuote: (projectName?: string) => void;
@@ -46,9 +56,14 @@ const DEFAULT_FALLBACK_IMAGE =
 
 function getProjectGallery(project: ProjectPhoto): PortfolioImageItem[] {
   if (project.images && project.images.length > 0) {
-    return [...project.images].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    return [...project.images]
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      .map(img => ({
+        ...img,
+        imageUrl: normalizeUniversalImageUrl(img.imageUrl) || img.imageUrl
+      }));
   }
-  const cover = project.imageUrl || DEFAULT_FALLBACK_IMAGE;
+  const cover = normalizeUniversalImageUrl(project.imageUrl || '') || DEFAULT_FALLBACK_IMAGE;
   return [
     {
       id: `${project.id}-img-default`,
@@ -58,6 +73,21 @@ function getProjectGallery(project: ProjectPhoto): PortfolioImageItem[] {
       isPrimary: true
     }
   ];
+}
+
+function getClientGallery(client: ClientItem): { url: string; caption: string }[] {
+  if (client.images && client.images.length > 0) {
+    const valid = client.images
+      .filter(im => Boolean(im.imageUrl))
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      .map((im, i) => ({
+        url: normalizeUniversalImageUrl(im.imageUrl) || im.imageUrl,
+        caption: im.caption || `${client.name} — Dokumentasi ${i + 1}`
+      }));
+    if (valid.length > 0) return valid;
+  }
+  const single = normalizeUniversalImageUrl(client.imageUrl || client.logoUrl || '');
+  return single ? [{ url: single, caption: client.name }] : [];
 }
 
 export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
@@ -96,6 +126,17 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
   const [newProjUploadedFiles, setNewProjUploadedFiles] = useState<
     { url: string; name: string }[]
   >([]);
+  const [isProcessingUpload, setIsProcessingUpload] = useState<boolean>(false);
+
+  // Media Library Picker State ('detail' | 'new' | null)
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<'detail' | 'new' | null>(null);
+
+  // Client Multi-Photo Lightbox State
+  const [clientGalleryModal, setClientGalleryModal] = useState<{
+    clientName: string;
+    images: { url: string; caption: string }[];
+    index: number;
+  } | null>(null);
 
   const selectedProject = useMemo(
     () => projects.find(p => p.id === selectedProjectId) || null,
@@ -201,7 +242,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
     const existing = getProjectGallery(selectedProject);
     const addedSlides: PortfolioImageItem[] = lines.map((line, idx) => {
       const parts = line.split('::').map(s => s.trim());
-      const url = parts[0];
+      const url = normalizeUniversalImageUrl(parts[0]) || parts[0];
       const cap =
         parts[1] ||
         defaultCaptionInput.trim() ||
@@ -233,32 +274,28 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
     setUploadSuccessMsg(`${addedSlides.length} gambar berhasil ditambahkan ke proyek ini!`);
   };
 
-  // Add multiple images at once via Multi-File Input
-  const handleMultiFileUploadToProject = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0 || !selectedProject || !onUpdateProjects) return;
-
-    const files: File[] = Array.from(fileList);
-    const promises = files.map(
-      file =>
-        new Promise<{ dataUrl: string; name: string }>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () =>
-            resolve({
-              dataUrl: typeof reader.result === 'string' ? reader.result : '',
-              name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ')
-            });
-          reader.onerror = () => reject(new Error('Failed to read file'));
-          reader.readAsDataURL(file);
-        })
-    );
-
-    Promise.all(promises).then(results => {
-      const valid = results.filter(r => r.dataUrl);
-      if (valid.length === 0) return;
+  // Helper to compress and append File[] to selected project (supports multi-file, folder, drag-drop)
+  const processFilesToSelectedProject = async (rawFiles: File[]) => {
+    if (!rawFiles.length || !selectedProject || !onUpdateProjects) return;
+    setIsProcessingUpload(true);
+    try {
+      const validResults: { dataUrl: string; name: string }[] = [];
+      for (const file of rawFiles) {
+        try {
+          const { dataUrl } = await compressImageToWebPDataUrl(file);
+          const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+          if (dataUrl) {
+            recordUploadedMedia(dataUrl, cleanName || file.name, 'Portofolio Proyek');
+            validResults.push({ dataUrl, name: cleanName });
+          }
+        } catch {
+          // Skip invalid files
+        }
+      }
+      if (validResults.length === 0) return;
 
       const existing = getProjectGallery(selectedProject);
-      const newSlides: PortfolioImageItem[] = valid.map((item, idx) => ({
+      const newSlides: PortfolioImageItem[] = validResults.map((item, idx) => ({
         id: `${selectedProject.id}-file-${Date.now()}-${idx}`,
         imageUrl: item.dataUrl,
         caption:
@@ -281,9 +318,20 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
 
       onUpdateProjects(updatedProjects);
       setCurrentSlideIdx(updatedGallery.length - 1);
-      setUploadSuccessMsg(`${newSlides.length} file foto berhasil diunggah ke proyek ini!`);
-    });
+      setUploadSuccessMsg(`${newSlides.length} file foto (Auto-WebP) berhasil diunggah ke proyek ini!`);
+    } finally {
+      setIsProcessingUpload(false);
+    }
+  };
 
+  // Add multiple images at once via Multi-File / Folder Input
+  const handleMultiFileUploadToProject = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files: File[] = Array.from(fileList).filter(
+      f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name)
+    );
+    await processFilesToSelectedProject(files);
     e.target.value = '';
   };
 
@@ -337,28 +385,71 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
     setCurrentSlideIdx(prev => Math.min(prev, filtered.length - 1));
   };
 
-  // Multi-file upload inside "Buat Proyek Baru" modal
-  const handleNewProjectFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Multi-file / Folder upload inside "Buat Proyek Baru" modal with Auto-WebP compression
+  const processFilesToNewProject = async (rawFiles: File[]) => {
+    if (!rawFiles.length) return;
+    setIsProcessingUpload(true);
+    try {
+      const items: { url: string; name: string }[] = [];
+      for (const f of rawFiles) {
+        try {
+          const { dataUrl: webpUrl } = await compressImageToWebPDataUrl(f);
+          const cleanName = f.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+          if (webpUrl) {
+            recordUploadedMedia(webpUrl, cleanName || f.name, 'Portofolio Baru');
+            items.push({ url: webpUrl, name: cleanName });
+          }
+        } catch {
+          // Skip unreadable file
+        }
+      }
+      if (items.length > 0) {
+        setNewProjUploadedFiles(prev => [...prev, ...items]);
+      }
+    } finally {
+      setIsProcessingUpload(false);
+    }
+  };
+
+  const handleNewProjectFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
-    const files: File[] = Array.from(fileList);
-    Promise.all(
-      files.map(
-        f =>
-          new Promise<{ url: string; name: string }>(resolve => {
-            const reader = new FileReader();
-            reader.onload = () =>
-              resolve({
-                url: typeof reader.result === 'string' ? reader.result : '',
-                name: f.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ')
-              });
-            reader.readAsDataURL(f);
-          })
-      )
-    ).then(items => {
-      setNewProjUploadedFiles(prev => [...prev, ...items.filter(i => i.url)]);
-    });
+    const files: File[] = Array.from(fileList).filter(
+      f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name)
+    );
+    await processFilesToNewProject(files);
     e.target.value = '';
+  };
+
+  const handleMediaLibraryPicked = (items: MediaLibraryItem[]) => {
+    if (!items || items.length === 0) return;
+    if (mediaPickerTarget === 'detail' && selectedProject && onUpdateProjects) {
+      const existing = getProjectGallery(selectedProject);
+      const newSlides: PortfolioImageItem[] = items.map((item, idx) => ({
+        id: `${selectedProject.id}-media-${Date.now()}-${idx}`,
+        imageUrl: normalizeUniversalImageUrl(item.url) || item.url,
+        caption: defaultCaptionInput.trim() || item.title || `${selectedProject.title} — Foto ${existing.length + idx + 1}`,
+        sortOrder: existing.length + idx + 1,
+        isPrimary: existing.length === 0 && idx === 0
+      }));
+      const updatedGallery = [...existing, ...newSlides];
+      onUpdateProjects(
+        projects.map(p =>
+          p.id === selectedProject.id
+            ? { ...p, imageUrl: p.imageUrl || updatedGallery[0]?.imageUrl, images: updatedGallery }
+            : p
+        )
+      );
+      setCurrentSlideIdx(updatedGallery.length - 1);
+      setUploadSuccessMsg(`${newSlides.length} foto dari Pustaka Media ditambahkan ke proyek ini.`);
+    } else if (mediaPickerTarget === 'new') {
+      const picked = items.map(item => ({
+        url: normalizeUniversalImageUrl(item.url) || item.url,
+        name: item.title || 'Pustaka Media'
+      }));
+      setNewProjUploadedFiles(prev => [...prev, ...picked]);
+    }
+    setMediaPickerTarget(null);
   };
 
   const handleCreateNewProject = (e: React.FormEvent) => {
@@ -384,9 +475,10 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
 
     urlLines.forEach((line, idx) => {
       const parts = line.split('::').map(s => s.trim());
+      const normUrl = normalizeUniversalImageUrl(parts[0]) || parts[0];
       slides.push({
         id: `${newId}-url-${idx + 1}`,
-        imageUrl: parts[0],
+        imageUrl: normUrl,
         caption: parts[1] || `${newProjTitle.trim()} — Foto ${slides.length + 1}`,
         sortOrder: slides.length + 1,
         isPrimary: slides.length === 0
@@ -598,6 +690,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                         src={cover}
                         alt={item.title}
                         loading="lazy"
+                        onError={handleUniversalImgError}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
@@ -667,6 +760,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                                   src={thumb.imageUrl}
                                   alt={thumb.caption}
                                   loading="lazy"
+                                  onError={handleUniversalImgError}
                                   className="w-full h-full object-cover"
                                 />
                               </button>
@@ -826,6 +920,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                         src={currentSlide.imageUrl}
                         alt={currentSlide.caption || selectedProject.title}
                         onClick={() => setIsLightboxOpen(true)}
+                        onError={handleUniversalImgError}
                         className="w-full h-full object-cover cursor-zoom-in transition-all duration-300"
                       />
                     )}
@@ -899,6 +994,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                               src={slide.imageUrl}
                               alt={slide.caption}
                               loading="lazy"
+                              onError={handleUniversalImgError}
                               className="w-full h-full object-cover"
                             />
                             <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
@@ -984,49 +1080,97 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                       />
                     </div>
 
-                    {/* Opsi 1: Upload Banyak File Sekaligus */}
-                    <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80 space-y-2">
-                      <label className="block text-xs font-extrabold text-blue-950">
-                        1. Upload Banyak File Foto Sekaligus dari Perangkat
-                      </label>
+                    {/* 3 Alternatif Menambahkan Banyak Foto */}
+                    <div
+                      className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80 space-y-2.5"
+                      onDragOver={e => e.preventDefault()}
+                      onDrop={async e => {
+                        e.preventDefault();
+                        const files = await extractImageFilesFromDataTransfer(e.dataTransfer);
+                        if (files.length) await processFilesToSelectedProject(files);
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-extrabold text-blue-950">
+                          1. Upload Banyak File atau Drop 1 Folder Penuh (Auto-WebP)
+                        </label>
+                        {isProcessingUpload && (
+                          <span className="text-[11px] font-bold text-blue-700 animate-pulse">
+                            Mengompresi WebP...
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-600">
-                        Anda dapat memilih banyak file gambar sekaligus (JPG, PNG, WEBP) untuk langsung ditambahkan ke slide proyek ini.
+                        Pilih banyak foto sekaligus, pilih 1 folder, atau drag &amp; drop folder ke kotak ini. Otomatis dikonversi ke WebP.
                       </p>
-                      <label className="mt-2 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer transition">
-                        <Upload className="w-4 h-4" />
-                        <span>Pilih Banyak File Gambar...</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          onChange={handleMultiFileUploadToProject}
-                          className="hidden"
-                        />
-                      </label>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer transition">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Pilih Banyak File...</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onChange={handleMultiFileUploadToProject}
+                            className="hidden"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs cursor-pointer transition">
+                          <FolderOpen className="w-3.5 h-3.5" />
+                          <span>Upload 1 Folder Penuh</span>
+                          <input
+                            type="file"
+                            multiple
+                            {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                            onChange={handleMultiFileUploadToProject}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
                     </div>
 
-                    {/* Opsi 2: Tambah Banyak URL Gambar Sekaligus */}
-                    <form onSubmit={handleAddUrlsToProject} className="space-y-3">
+                    {/* Opsi 2: Pustaka Media */}
+                    <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-extrabold text-indigo-950">
+                          2. Pilih Banyak Foto Sekaligus dari Pustaka Media
+                        </div>
+                        <p className="text-[11px] text-slate-600">
+                          Centang banyak foto yang sudah tersimpan di Pustaka Media website.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMediaPickerTarget('detail')}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer transition inline-flex items-center gap-1.5"
+                      >
+                        <Images className="w-3.5 h-3.5" />
+                        <span>Buka Pustaka Media</span>
+                      </button>
+                    </div>
+
+                    {/* Opsi 3: Tambah Banyak URL Gambar / Google Drive Sekaligus */}
+                    <form onSubmit={handleAddUrlsToProject} className="space-y-3 p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200">
                       <div>
                         <label className="block text-xs font-extrabold text-slate-800 mb-1">
-                          2. Atau Masukkan Banyak URL Gambar (Satu Baris Satu URL)
+                          3. Atau Tempel Banyak URL / Link Google Drive (1 Baris = 1 Foto)
                         </label>
                         <p className="text-[11px] text-slate-500 mb-2">
-                          Format opsional dengan caption: <code>https://.../foto.jpg :: Keterangan Foto</code>
+                          Opsional tambahkan caption: <code>https://drive.google.com/file/d/.../view :: Keterangan Foto</code>
                         </p>
                         <textarea
                           rows={3}
                           value={multiUrlInput}
                           onChange={e => setMultiUrlInput(e.target.value)}
-                          placeholder={`https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?w=1200 :: Foto Instalasi 1\nhttps://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200 :: Foto Instalasi 2`}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:border-blue-600"
+                          placeholder={`https://drive.google.com/file/d/1A2B3C.../view?usp=sharing :: Foto Instalasi 1\nhttps://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200 :: Foto Instalasi 2`}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-blue-600"
                         />
                       </div>
                       <button
                         type="submit"
                         className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-600 text-white text-xs font-bold transition cursor-pointer"
                       >
-                        + Tambahkan Semua URL Gambar ke Slide
+                        + Tambahkan Semua URL / Drive ke Slide
                       </button>
                     </form>
                   </div>
@@ -1137,6 +1281,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                             src={relCover}
                             alt={rel.title}
                             loading="lazy"
+                            onError={handleUniversalImgError}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-transparent" />
@@ -1224,7 +1369,9 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredClients.map(client => {
-                const clientImg = client.imageUrl || client.logoUrl;
+                const clientGallery = getClientGallery(client);
+                const clientImg = clientGallery[0]?.url || '';
+                const clientImgCount = clientGallery.length;
                 const cleanName = client.name
                   .replace(/^(PT\.|CV\.|RS\.|RSUD|BANK|PERUMDA)\s*/i, '')
                   .trim();
@@ -1239,47 +1386,106 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                     className="group rounded-2xl border border-slate-200 bg-white hover:border-blue-400 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between"
                   >
                     {clientImg && (
-                      <div className="relative h-44 w-full bg-slate-100 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden">
+                      <div
+                        onClick={() =>
+                          setClientGalleryModal({
+                            clientName: client.name,
+                            images: clientGallery,
+                            index: 0
+                          })
+                        }
+                        className="relative h-44 w-full bg-slate-100 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden cursor-zoom-in"
+                      >
                         <img
                           src={clientImg}
                           alt={client.name}
+                          onError={handleUniversalImgError}
                           className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
                         />
                         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-[10px] shadow-xs">
                           ✓ Mitra Terverifikasi
                         </span>
+                        {clientImgCount > 1 && (
+                          <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/85 text-white text-[10px] font-bold">
+                            🖼️ {clientImgCount} Foto
+                          </span>
+                        )}
                       </div>
                     )}
 
                     <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                      <div className="flex items-start gap-3.5">
-                        {!clientImg && (
-                          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-slate-900 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
-                            {monogram}
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[11px] truncate">
-                              {client.category || 'Korporasi & Instansi'}
-                            </span>
-                            {!clientImg && (
-                              <span className="text-emerald-600 font-bold text-[11px] flex items-center gap-0.5 shrink-0">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Terverifikasi</span>
-                              </span>
-                            )}
-                          </div>
-                          <h4 className="text-base font-extrabold text-slate-900 leading-snug group-hover:text-blue-600 transition-colors">
-                            {client.name}
-                          </h4>
-                          {client.location && (
-                            <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
-                              <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                              <span>{client.location}</span>
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3.5">
+                          {!clientImg && (
+                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-slate-900 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
+                              {monogram}
                             </div>
                           )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[11px] truncate">
+                                {client.category || 'Korporasi & Instansi'}
+                              </span>
+                              {!clientImg && (
+                                <span className="text-emerald-600 font-bold text-[11px] flex items-center gap-0.5 shrink-0">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Terverifikasi</span>
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="text-base font-extrabold text-slate-900 leading-snug group-hover:text-blue-600 transition-colors">
+                              {client.name}
+                            </h4>
+                            {client.location && (
+                              <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
+                                <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                <span>{client.location}</span>
+                              </div>
+                            )}
+                          </div>
                         </div>
+
+                        {clientImgCount > 1 && (
+                          <div className="flex items-center gap-1.5 pt-1">
+                            {clientGallery.slice(0, 4).map((gImg, gIdx) => (
+                              <button
+                                key={gIdx}
+                                type="button"
+                                onClick={() =>
+                                  setClientGalleryModal({
+                                    clientName: client.name,
+                                    images: clientGallery,
+                                    index: gIdx
+                                  })
+                                }
+                                title={gImg.caption}
+                                className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 hover:border-blue-500 bg-slate-50 shrink-0 cursor-pointer"
+                              >
+                                <img
+                                  src={gImg.url}
+                                  alt={gImg.caption}
+                                  onError={handleUniversalImgError}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                            {clientImgCount > 4 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setClientGalleryModal({
+                                    clientName: client.name,
+                                    images: clientGallery,
+                                    index: 4
+                                  })
+                                }
+                                className="h-10 px-2 rounded-lg bg-slate-100 hover:bg-blue-50 border border-slate-200 text-[10px] font-bold text-blue-600 cursor-pointer"
+                              >
+                                +{clientImgCount - 4}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
@@ -1291,16 +1497,33 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                             {client.serviceCategory}
                           </span>
                         </div>
-                        {client.websiteUrl && (
-                          <a
-                            href={client.websiteUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-600 font-bold text-xs shrink-0 transition"
-                          >
-                            Detail ↗
-                          </a>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {clientImgCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setClientGalleryModal({
+                                  clientName: client.name,
+                                  images: clientGallery,
+                                  index: 0
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs cursor-pointer transition"
+                            >
+                              Galeri ({clientImgCount})
+                            </button>
+                          )}
+                          {client.websiteUrl && (
+                            <a
+                              href={client.websiteUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-600 font-bold text-xs transition"
+                            >
+                              Detail ↗
+                            </a>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1351,6 +1574,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
               <img
                 src={currentSlide.imageUrl}
                 alt={currentSlide.caption}
+                onError={handleUniversalImgError}
                 className="max-h-[75vh] max-w-full object-contain rounded-xl shadow-2xl"
               />
 
@@ -1451,15 +1675,30 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                   />
                 </div>
 
-                {/* Upload Banyak File Gambar */}
-                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2">
-                  <label className="block font-extrabold text-blue-950">
-                    Upload Banyak File Foto Sekaligus
-                  </label>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer transition">
+                {/* 3 Alternatif Menambahkan Banyak Foto */}
+                <div
+                  className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2.5"
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={async e => {
+                    e.preventDefault();
+                    const files = await extractImageFilesFromDataTransfer(e.dataTransfer);
+                    if (files.length) await processFilesToNewProject(files);
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <label className="block font-extrabold text-blue-950">
+                      1. Upload Banyak File atau Drop 1 Folder Penuh (Auto-WebP)
+                    </label>
+                    {isProcessingUpload && (
+                      <span className="text-[11px] font-bold text-blue-700 animate-pulse">
+                        Mengompresi...
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer transition">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Pilih File Gambar (Bisa Banyak)...</span>
+                      <span>Pilih Banyak File...</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -1468,23 +1707,51 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                         className="hidden"
                       />
                     </label>
-                    {newProjUploadedFiles.length > 0 && (
-                      <span className="font-bold text-emerald-700">
-                        ✓ {newProjUploadedFiles.length} file dipilih
-                      </span>
-                    )}
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer transition">
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>Upload 1 Folder</span>
+                      <input
+                        type="file"
+                        multiple
+                        {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                        onChange={handleNewProjectFilesChange}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setMediaPickerTarget('new')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer transition"
+                    >
+                      <Images className="w-3.5 h-3.5" />
+                      <span>2. Pustaka Media</span>
+                    </button>
                   </div>
+                  {newProjUploadedFiles.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <span className="font-bold text-emerald-700 block">
+                        ✓ {newProjUploadedFiles.length} foto siap disimpan
+                      </span>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {newProjUploadedFiles.slice(0, 10).map((f, i) => (
+                          <div key={i} className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-white">
+                            <img src={f.url} alt={f.name} onError={handleUniversalImgError} className="w-full h-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Atau Masukkan Banyak URL Gambar (Satu URL per Baris)
+                    3. Atau Masukkan Banyak URL / Link Google Drive (Satu URL per Baris)
                   </label>
                   <textarea
                     rows={3}
                     value={newProjUrls}
                     onChange={e => setNewProjUrls(e.target.value)}
-                    placeholder={`https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?w=1200 :: Foto 1\nhttps://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200 :: Foto 2`}
+                    placeholder={`https://drive.google.com/file/d/1A2B3C.../view?usp=sharing :: Foto 1\nhttps://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200 :: Foto 2`}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 font-mono focus:outline-none focus:border-blue-600"
                   />
                 </div>
@@ -1507,6 +1774,112 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
               </form>
             </div>
           </div>
+        )}
+
+        {/* Modal Galeri Multi-Foto Klien (Tab Clients) */}
+        {clientGalleryModal && clientGalleryModal.images.length > 0 && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 select-none"
+            onClick={e => {
+              if (e.target === e.currentTarget) setClientGalleryModal(null);
+            }}
+          >
+            <div className="flex items-center justify-between gap-4 text-white max-w-5xl w-full mx-auto">
+              <div className="flex items-center gap-3">
+                <span className="px-3 py-1 rounded-full bg-blue-600 text-xs font-extrabold">
+                  {clientGalleryModal.index + 1} / {clientGalleryModal.images.length}
+                </span>
+                <span className="text-sm font-bold text-slate-100 truncate">
+                  {clientGalleryModal.clientName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClientGalleryModal(null)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-red-600 text-white text-xs font-bold border border-slate-700 cursor-pointer"
+              >
+                ✕ Tutup
+              </button>
+            </div>
+
+            <div className="relative flex-1 flex items-center justify-center my-4 max-w-5xl w-full mx-auto">
+              {clientGalleryModal.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClientGalleryModal(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            index: (prev.index - 1 + prev.images.length) % prev.images.length
+                          }
+                        : null
+                    )
+                  }
+                  className="absolute left-2 z-10 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white border border-white/20 flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+              <img
+                src={clientGalleryModal.images[clientGalleryModal.index]?.url}
+                alt={clientGalleryModal.images[clientGalleryModal.index]?.caption}
+                onError={handleUniversalImgError}
+                className="max-h-[70vh] max-w-full object-contain rounded-xl shadow-2xl"
+              />
+              {clientGalleryModal.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClientGalleryModal(prev =>
+                      prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : null
+                    )
+                  }
+                  className="absolute right-2 z-10 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white border border-white/20 flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            <div className="max-w-3xl w-full mx-auto text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-200">
+                {clientGalleryModal.images[clientGalleryModal.index]?.caption}
+              </p>
+              {clientGalleryModal.images.length > 1 && (
+                <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1">
+                  {clientGalleryModal.images.map((im, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        setClientGalleryModal(prev => (prev ? { ...prev, index: idx } : null))
+                      }
+                      className={`w-14 h-10 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
+                        idx === clientGalleryModal.index
+                          ? 'border-blue-500 opacity-100'
+                          : 'border-slate-700 opacity-60 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={im.url} alt="" onError={handleUniversalImgError} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Modal Pustaka Media Multi-Select */}
+        {mediaPickerTarget && (
+          <MediaLibraryPickerModal
+            isOpen={Boolean(mediaPickerTarget)}
+            onClose={() => setMediaPickerTarget(null)}
+            multiple
+            onSelect={item => handleMediaLibraryPicked([item])}
+            onSelectMultiple={handleMediaLibraryPicked}
+            title="Pilih Banyak Foto dari Pustaka Media untuk Portofolio"
+          />
         )}
       </div>
     </section>

@@ -309,20 +309,35 @@ $categories = [
                 <textarea name="description" rows="4" required placeholder="Jelaskan lingkup pekerjaan teknis..." class="w-full border border-slate-300 rounded-lg p-2"><?= e($edit_data['description'] ?? '') ?></textarea>
             </div>
 
-            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
-                <div class="font-bold text-blue-900">
-                    🖼️ Upload Banyak Gambar Sekaligus (Multi-Image)
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-blue-50 via-indigo-50/50 to-slate-50 border-2 border-blue-200 space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <div class="font-extrabold text-blue-950 text-xs">
+                        🖼️ 3 Alternatif Menambahkan Banyak Foto Dokumentasi Proyek
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Auto-WebP</span>
                 </div>
 
-                <div>
-                    <label class="block font-semibold mb-1 text-slate-700">Pilih Beberapa File Gambar Sekaligus (JPG/PNG/WEBP)</label>
-                    <input type="file" name="project_images[]" multiple accept=".jpg,.jpeg,.png,.webp,.gif" class="w-full border border-slate-300 rounded-lg p-1.5 bg-white">
-                    <p class="text-[11px] text-slate-500 mt-1">Tekan Ctrl / Shift saat memilih file untuk mengunggah banyak foto sekaligus.</p>
+                <div class="p-3 bg-white rounded-xl border border-blue-200 space-y-2">
+                    <label class="block font-bold text-slate-800 text-[11px]">Alternatif 1: Pilih Banyak File Sekaligus atau Drop 1 Folder Penuh (Auto-WebP)</label>
+                    <input type="file" id="projMultiFileInput" name="project_images[]" multiple accept=".jpg,.jpeg,.png,.webp,.gif" onchange="window.compressAndPreviewPortfolioFiles && window.compressAndPreviewPortfolioFiles(this)" class="w-full border border-slate-300 rounded-lg p-1.5 bg-white text-xs">
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <label class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer inline-flex items-center gap-1.5">
+                            <span>📁 Upload 1 Folder Foto Penuh</span>
+                            <input type="file" multiple webkitdirectory directory accept="image/*" onchange="window.mergeFolderToPortfolioFiles && window.mergeFolderToPortfolioFiles(this)" class="hidden">
+                        </label>
+                        <span id="projCompressStatus" class="text-[11px] text-emerald-700 font-bold"></span>
+                    </div>
+                    <div id="projFilesPreviewGrid" class="hidden grid grid-cols-3 sm:grid-cols-4 gap-2 pt-2"></div>
                 </div>
 
-                <div>
-                    <label class="block font-semibold mb-1 text-slate-700">Atau Masukkan Banyak URL Gambar (1 Baris = 1 Gambar)</label>
-                    <textarea name="image_urls_text" rows="3" placeholder="https://images.unsplash.com/photo-1544724569-5f546fd6f2b5?w=1200 :: Keterangan slide 1&#10;https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200 :: Keterangan slide 2" class="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"></textarea>
+                <div class="p-3 bg-white rounded-xl border border-indigo-200 space-y-1.5">
+                    <label class="block font-bold text-slate-800 text-[11px]">Alternatif 2: Pilih Banyak Foto Sekaligus dari Pustaka Media</label>
+                    <p class="text-[11px] text-slate-500">Klik tombol <strong>🖼️ Pilih dari Media &amp; Upload Gambar</strong> di atas untuk mencentang banyak foto sekaligus.</p>
+                </div>
+
+                <div class="p-3 bg-white rounded-xl border border-emerald-200 space-y-1.5">
+                    <label class="block font-bold text-slate-800 text-[11px]">Alternatif 3: Tempel Banyak URL Gambar / Link Share Google Drive (1 Baris = 1 Foto)</label>
+                    <textarea id="projUrlsTextarea" name="image_urls_text" rows="3" placeholder="https://drive.google.com/file/d/1A2B3C.../view?usp=sharing :: Keterangan slide 1&#10;uploads/media/proyek-2.webp :: Keterangan slide 2" class="w-full border border-slate-300 rounded-lg p-2 bg-white font-mono text-[11px]"></textarea>
                 </div>
 
                 <div>
@@ -358,14 +373,11 @@ $categories = [
                 </div>
                 <div class="grid grid-cols-2 gap-2.5">
                     <?php foreach ($edit_data['images'] as $idx => $img):
-                        $img_src = (string)($img['image_path'] ?? '');
-                        if ($img_src !== '' && !preg_match('#^https?://#i', $img_src)) {
-                            $img_src = '../' . ltrim($img_src, '/');
-                        }
+                        $img_src = resolve_image_src((string)($img['image_path'] ?? ''), true);
                     ?>
                         <div class="border border-slate-200 rounded-xl p-2 bg-slate-50 flex flex-col justify-between gap-2">
                             <div class="relative aspect-16/10 rounded-lg overflow-hidden bg-slate-900">
-                                <img src="<?= e($img_src) ?>" alt="" class="w-full h-full object-cover">
+                                <img src="<?= e($img_src) ?>" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w800';}" class="w-full h-full object-cover">
                                 <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
                                     #<?= $idx + 1 ?>
                                 </span>
@@ -428,16 +440,13 @@ $categories = [
                 <tbody class="divide-y divide-slate-200">
                     <?php foreach ($projects as $p):
                         $p_imgs = $p['images'] ?? [];
-                        $cover_src = (string)($p['cover_image'] ?? $p['image_url'] ?? '');
-                        if ($cover_src !== '' && !preg_match('#^https?://#i', $cover_src)) {
-                            $cover_src = '../' . ltrim($cover_src, '/');
-                        }
+                        $cover_src = resolve_image_src((string)($p['cover_image'] ?? $p['image_url'] ?? ''), true);
                     ?>
                         <tr class="hover:bg-slate-50">
                             <td class="p-3.5">
                                 <div class="flex items-start gap-3">
                                     <?php if ($cover_src !== ''): ?>
-                                        <img src="<?= e($cover_src) ?>" alt="" class="w-16 h-12 rounded-lg object-cover border shrink-0">
+                                        <img src="<?= e($cover_src) ?>" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w600';}" class="w-16 h-12 rounded-lg object-cover border shrink-0 bg-slate-100">
                                     <?php endif; ?>
                                     <div>
                                         <div class="font-bold text-slate-900"><?= e($p['title']) ?></div>
@@ -446,12 +455,9 @@ $categories = [
                                         <?php if (!empty($p_imgs)): ?>
                                             <div class="flex items-center gap-1.5 mt-2">
                                                 <?php foreach (array_slice($p_imgs, 0, 5) as $thumb):
-                                                    $t_src = (string)($thumb['image_path'] ?? '');
-                                                    if ($t_src !== '' && !preg_match('#^https?://#i', $t_src)) {
-                                                        $t_src = '../' . ltrim($t_src, '/');
-                                                    }
+                                                    $t_src = resolve_image_src((string)($thumb['image_path'] ?? ''), true);
                                                 ?>
-                                                    <img src="<?= e($t_src) ?>" alt="" class="w-9 h-6 rounded object-cover border border-slate-200">
+                                                    <img src="<?= e($t_src) ?>" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w400';}" class="w-9 h-6 rounded object-cover border border-slate-200 bg-slate-100">
                                                 <?php endforeach; ?>
                                             </div>
                                         <?php endif; ?>
@@ -497,5 +503,137 @@ $categories = [
         </div>
     </div>
 </div>
+
+<script>
+(function() {
+    var accumulatedFiles = [];
+    var isInternalSync = false;
+
+    function isImageFile(f) {
+        if (!f) return false;
+        if (f.type && f.type.indexOf('image/') === 0) return true;
+        return /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name || '');
+    }
+
+    function compressFileToWebP(file) {
+        return new Promise(function(resolve) {
+            if (!isImageFile(file) || /\.gif$/i.test(file.name)) {
+                resolve(file);
+                return;
+            }
+            var reader = new FileReader();
+            reader.onerror = function() { resolve(file); };
+            reader.onload = function(ev) {
+                var img = new Image();
+                img.onerror = function() { resolve(file); };
+                img.onload = function() {
+                    var maxW = 1600;
+                    var w = img.naturalWidth || img.width;
+                    var h = img.naturalHeight || img.height;
+                    if (w > maxW && w > 0) {
+                        h = Math.round((h * maxW) / w);
+                        w = maxW;
+                    }
+                    var canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, w);
+                    canvas.height = Math.max(1, h);
+                    var ctx = canvas.getContext('2d');
+                    if (!ctx) { resolve(file); return; }
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    canvas.toBlob(function(blob) {
+                        if (!blob) { resolve(file); return; }
+                        var baseName = (file.name || 'foto-proyek').replace(/\.[^/.]+$/, '');
+                        try {
+                            resolve(new File([blob], baseName + '.webp', { type: 'image/webp', lastModified: Date.now() }));
+                        } catch (e) {
+                            resolve(file);
+                        }
+                    }, 'image/webp', 0.86);
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function syncFilesAndPreview(fileList, statusEl, gridEl) {
+        var input = document.getElementById('projMultiFileInput');
+        if (!input) return;
+        try {
+            var dt = new DataTransfer();
+            fileList.forEach(function(f) { dt.items.add(f); });
+            isInternalSync = true;
+            input.files = dt.files;
+            isInternalSync = false;
+        } catch (err) {
+            isInternalSync = false;
+        }
+        if (statusEl) {
+            statusEl.textContent = fileList.length > 0
+                ? '✓ ' + fileList.length + ' foto siap diunggah (Auto-WebP)'
+                : '';
+        }
+        if (gridEl) {
+            gridEl.innerHTML = '';
+            if (fileList.length === 0) {
+                gridEl.classList.add('hidden');
+                return;
+            }
+            gridEl.classList.remove('hidden');
+            fileList.slice(0, 12).forEach(function(f, idx) {
+                var wrap = document.createElement('div');
+                wrap.className = 'relative aspect-16/10 rounded-lg overflow-hidden border border-slate-200 bg-slate-100';
+                var img = document.createElement('img');
+                img.className = 'w-full h-full object-cover';
+                img.alt = f.name;
+                var reader = new FileReader();
+                reader.onload = function(ev) { img.src = ev.target.result; };
+                reader.readAsDataURL(f);
+                var badge = document.createElement('span');
+                badge.className = 'absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-900/75 text-white text-[9px] font-bold';
+                badge.textContent = '#' + (idx + 1);
+                wrap.appendChild(img);
+                wrap.appendChild(badge);
+                gridEl.appendChild(wrap);
+            });
+            if (fileList.length > 12) {
+                var more = document.createElement('div');
+                more.className = 'aspect-16/10 rounded-lg border border-blue-200 bg-blue-50 flex items-center justify-center text-[11px] font-extrabold text-blue-700';
+                more.textContent = '+' + (fileList.length - 12) + ' foto lagi';
+                gridEl.appendChild(more);
+            }
+        }
+    }
+
+    window.compressAndPreviewPortfolioFiles = function(input) {
+        if (isInternalSync || !input || !input.files || !input.files.length) return;
+        var statusEl = document.getElementById('projCompressStatus');
+        var gridEl = document.getElementById('projFilesPreviewGrid');
+        var rawFiles = Array.prototype.slice.call(input.files).filter(isImageFile);
+        if (statusEl) statusEl.textContent = '⏳ Mengompresi ' + rawFiles.length + ' foto ke WebP...';
+        Promise.all(rawFiles.map(compressFileToWebP)).then(function(webpFiles) {
+            accumulatedFiles = webpFiles;
+            syncFilesAndPreview(accumulatedFiles, statusEl, gridEl);
+        });
+    };
+
+    window.mergeFolderToPortfolioFiles = function(folderInput) {
+        if (!folderInput || !folderInput.files || !folderInput.files.length) return;
+        var statusEl = document.getElementById('projCompressStatus');
+        var gridEl = document.getElementById('projFilesPreviewGrid');
+        var rawFiles = Array.prototype.slice.call(folderInput.files).filter(isImageFile);
+        if (!rawFiles.length) {
+            if (statusEl) statusEl.textContent = '⚠️ Tidak ada file gambar ditemukan di folder tersebut.';
+            return;
+        }
+        if (statusEl) statusEl.textContent = '⏳ Memproses ' + rawFiles.length + ' foto folder ke WebP...';
+        Promise.all(rawFiles.map(compressFileToWebP)).then(function(webpFiles) {
+            accumulatedFiles = accumulatedFiles.concat(webpFiles);
+            syncFilesAndPreview(accumulatedFiles, statusEl, gridEl);
+            folderInput.value = '';
+        });
+    };
+})();
+</script>
 
 <?php require_once __DIR__ . '/layout-footer.php'; ?>

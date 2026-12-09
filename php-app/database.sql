@@ -88,7 +88,7 @@ INSERT INTO `site_settings` (`group_name`, `key_name`, `key_value`) VALUES
 ('contact', 'google_map_input', 'Jln. Mayor Ruslan No.175C Kel.9 Ilir Palembang 30113'),
 ('contact', 'wa_default_msg', 'Halo PT. Kreatif Global Solusindo, saya tertarik untuk berkonsultasi mengenai solusi teknologi.'),
 ('branding', 'company_logo', ''),
-('branding', 'company_name_color', '#0f172a'),
+('branding', 'company_name_color', '#2563eb'),
 ('branding', 'tagline_color', '#2563eb'),
 ('branding', 'logo_main', 'assets/images/logo-kgs.svg'),
 ('branding', 'logo_dark', 'assets/images/logo-kgs-white.svg'),

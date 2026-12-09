@@ -2,6 +2,8 @@
 $admin_page_title = 'Kelola Berita & Artikel';
 require_once __DIR__ . '/layout-header.php';
 
+ensure_post_images_table($pdo);
+
 $msg = $_GET['msg'] ?? '';
 $cat_error = '';
 
@@ -13,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($action === 'delete') {
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
+            $pdo->prepare("DELETE FROM post_images WHERE post_id = ?")->execute([$id]);
             $stmt = $pdo->prepare("DELETE FROM posts WHERE id = ?");
             $stmt->execute([$id]);
             invalidate_live_preview_json('posts');
@@ -204,12 +207,36 @@ $categories = $pdo->query("SELECT c.*, (SELECT COUNT(*) FROM posts p WHERE p.cat
                     </tr>
                 <?php else: foreach ($posts as $post):
                     $labels_arr = array_filter(array_map('trim', explode(',', (string)($post['labels'] ?? ''))));
+                    $p_images = get_post_images($pdo, (int)$post['id'], $post['featured_image'] ?? '', (string)$post['title']);
+                    $p_cover_raw = !empty($p_images) ? $p_images[0]['image_path'] : ($post['featured_image'] ?? '');
+                    $p_cover_src = $p_cover_raw !== '' ? resolve_image_src((string)$p_cover_raw, true) : '';
+                    $p_img_count = count($p_images);
                 ?>
                     <tr class="hover:bg-slate-50 transition">
                         <td class="p-3.5 max-w-md">
                             <div class="flex items-start gap-3">
-                                <?php if (!empty($post['featured_image'])): ?>
-                                    <img src="../<?= e($post['featured_image']) ?>" alt="<?= e($post['title']) ?>" class="w-14 h-10 object-cover rounded-lg border border-slate-200 shrink-0 mt-0.5">
+                                <?php if ($p_cover_src !== ''): ?>
+                                    <div class="space-y-1 shrink-0 mt-0.5">
+                                        <div class="relative inline-block">
+                                            <img src="<?= e($p_cover_src) ?>" alt="<?= e($post['title']) ?>" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w600';}" class="w-16 h-11 object-cover rounded-lg border border-slate-200">
+                                            <?php if ($p_img_count > 1): ?>
+                                                <span class="absolute -top-1.5 -right-1.5 px-1.5 rounded-full bg-blue-600 text-white text-[9px] font-extrabold border border-white">
+                                                    <?= $p_img_count ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <?php if ($p_img_count > 1): ?>
+                                            <div class="flex items-center gap-1">
+                                                <?php foreach (array_slice($p_images, 0, 3) as $th):
+                                                    $th_src = resolve_image_src((string)$th['image_path'], true);
+                                                ?>
+                                                    <a href="edit-artikel.php?id=<?= (int)$post['id'] ?>#galeri-artikel">
+                                                        <img src="<?= e($th_src) ?>" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w300';}" class="w-5 h-5 rounded object-cover border border-slate-200">
+                                                    </a>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php endif; ?>
                                 <div>
                                     <a href="../detail-blog.php?slug=<?= e($post['slug']) ?>" target="_blank" class="font-bold text-slate-900 hover:text-blue-600 block leading-snug">
@@ -219,6 +246,11 @@ $categories = $pdo->query("SELECT c.*, (SELECT COUNT(*) FROM posts p WHERE p.cat
                                         <span class="inline-block text-[10px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
                                             <?= e($post['category_name']) ?>
                                         </span>
+                                        <?php if ($p_img_count > 0): ?>
+                                            <a href="edit-artikel.php?id=<?= (int)$post['id'] ?>#galeri-artikel" class="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded hover:bg-emerald-100">
+                                                🖼️ <?= $p_img_count ?> Foto
+                                            </a>
+                                        <?php endif; ?>
                                         <?php foreach ($labels_arr as $lbl): ?>
                                             <span class="inline-block text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
                                                 #<?= e($lbl) ?>

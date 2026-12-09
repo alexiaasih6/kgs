@@ -76,18 +76,55 @@ $services = $pdo->query("SELECT s.*, c.name as category_name, c.segment_number F
                     <tr>
                         <td colspan="5" class="p-8 text-center text-slate-400">Belum ada data layanan.</td>
                     </tr>
-                <?php else: foreach ($services as $s): ?>
+                <?php else: foreach ($services as $s):
+                    $srv_images = function_exists('get_service_images')
+                        ? get_service_images($pdo, (int)$s['id'], $s['main_image'] ?? '', (string)($s['name'] ?? ''))
+                        : (!empty($s['main_image']) ? [['image_path' => $s['main_image'], 'caption' => $s['name'] ?? '']] : []);
+                    $cover_raw = !empty($srv_images) ? $srv_images[0]['image_path'] : ($s['main_image'] ?? '');
+                    $cover_src = $cover_raw !== '' ? resolve_image_src($cover_raw, true) : '';
+                    $img_count = count($srv_images);
+                ?>
                 <tr class="hover:bg-slate-50 transition">
                     <td class="p-3.5">
-                        <div class="flex items-center gap-3">
-                            <?php if (!empty($s['main_image'])): ?>
-                                <img src="../<?= e($s['main_image']) ?>" alt="<?= e($s['name']) ?>" class="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0">
-                            <?php endif; ?>
-                            <div>
-                                <a href="../detail-layanan.php?slug=<?= e($s['slug']) ?>" target="_blank" class="font-bold text-slate-900 hover:text-blue-600 block">
-                                    <?= e($s['name']) ?>
-                                </a>
+                        <div class="flex items-start gap-3">
+                            <div class="relative shrink-0">
+                                <?php if ($cover_src !== ''): ?>
+                                    <img src="<?= e($cover_src) ?>" alt="<?= e($s['name']) ?>" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w800';}" class="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-slate-100">
+                                <?php else: ?>
+                                    <div class="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-[10px] font-bold">IMG</div>
+                                <?php endif; ?>
+                                <?php if ($img_count > 1): ?>
+                                    <span class="absolute -bottom-1 -right-1 px-1.5 py-0.2 bg-blue-600 text-white rounded-md text-[9px] font-extrabold shadow-xs border border-white">
+                                        <?= $img_count ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <a href="../detail-layanan.php?slug=<?= e($s['slug']) ?>" target="_blank" class="font-bold text-slate-900 hover:text-blue-600">
+                                        <?= e($s['name']) ?>
+                                    </a>
+                                    <?php if ($img_count > 0): ?>
+                                        <a href="edit-layanan.php?id=<?= (int)$s['id'] ?>#galeri-layanan" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 text-[10px] font-bold border border-slate-200">
+                                            🖼️ <?= $img_count ?> Foto
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
                                 <div class="text-[11px] text-slate-400 line-clamp-1"><?= e($s['summary']) ?></div>
+                                <?php if ($img_count > 1): ?>
+                                    <div class="flex items-center gap-1 mt-1.5">
+                                        <?php foreach (array_slice($srv_images, 0, 5) as $thumb):
+                                            $t_src = resolve_image_src($thumb['image_path'], true);
+                                        ?>
+                                            <a href="edit-layanan.php?id=<?= (int)$s['id'] ?>#galeri-layanan" title="<?= e($thumb['caption'] ?: $s['name']) ?>">
+                                                <img src="<?= e($t_src) ?>" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w400';}" class="w-6 h-6 rounded object-cover border border-slate-200 hover:border-blue-500">
+                                            </a>
+                                        <?php endforeach; ?>
+                                        <?php if ($img_count > 5): ?>
+                                            <a href="edit-layanan.php?id=<?= (int)$s['id'] ?>#galeri-layanan" class="text-[10px] font-bold text-blue-600 px-1">+<?= $img_count - 5 ?></a>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </td>

@@ -6,6 +6,8 @@ $page_title = !empty($blog_page['meta_title']) ? $blog_page['meta_title'] : ($bl
 $meta_description = $blog_page['meta_description'] ?? $blog_page['summary'] ?? '';
 require_once __DIR__ . '/includes/header.php';
 
+ensure_post_images_table($pdo);
+
 $search = trim($_GET['q'] ?? '');
 $cat_slug = trim($_GET['kategori'] ?? '');
 $label_filter = trim($_GET['label'] ?? '');
@@ -101,13 +103,38 @@ $categories = $pdo->query("SELECT * FROM blog_categories ORDER BY name ASC")->fe
             </div>
         <?php else: foreach ($posts as $p):
             $post_labels = array_filter(array_map('trim', explode(',', (string)($p['labels'] ?? ''))));
+            $post_images = get_post_images($pdo, (int)$p['id'], $p['featured_image'] ?? '', (string)$p['title']);
+            $cover_raw = !empty($post_images) ? $post_images[0]['image_path'] : ($p['featured_image'] ?? '');
+            $cover_src = $cover_raw !== '' ? resolve_image_src((string)$cover_raw, false) : '';
+            $img_count = count($post_images);
         ?>
             <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between group">
                 <div>
-                    <?php if (!empty($p['featured_image'])): ?>
-                        <a href="detail-blog.php?slug=<?= e($p['slug']) ?>" class="block h-44 bg-slate-100 overflow-hidden border-b border-slate-100">
-                            <img src="<?= e($p['featured_image']) ?>" alt="<?= e($p['alt_image'] ?: $p['title']) ?>" data-live-img="post_image:<?= (int)$p['id'] ?>" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                    <?php if ($cover_src !== ''): ?>
+                        <a href="detail-blog.php?slug=<?= e($p['slug']) ?>" class="relative block h-44 bg-slate-100 overflow-hidden border-b border-slate-100">
+                            <img src="<?= e($cover_src) ?>" alt="<?= e($p['alt_image'] ?: $p['title']) ?>" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1000';}" data-live-img="post_image:<?= (int)$p['id'] ?>" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <?php if ($img_count > 1): ?>
+                                <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-extrabold border border-white/20 shadow-xs">
+                                    🖼️ <?= $img_count ?> Foto
+                                </span>
+                            <?php endif; ?>
                         </a>
+                    <?php endif; ?>
+                    <?php if ($img_count > 1): ?>
+                        <div class="px-6 pt-3 flex items-center gap-1.5">
+                            <?php foreach (array_slice($post_images, 0, 4) as $th):
+                                $th_src = resolve_image_src((string)$th['image_path'], false);
+                            ?>
+                                <a href="detail-blog.php?slug=<?= e($p['slug']) ?>" class="w-9 h-7 rounded-md overflow-hidden border border-slate-200 hover:border-blue-500 transition block shrink-0 bg-slate-100">
+                                    <img src="<?= e($th_src) ?>" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w300';}" class="w-full h-full object-cover">
+                                </a>
+                            <?php endforeach; ?>
+                            <?php if ($img_count > 4): ?>
+                                <a href="detail-blog.php?slug=<?= e($p['slug']) ?>" class="px-2 py-1 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold">
+                                    +<?= $img_count - 4 ?>
+                                </a>
+                            <?php endif; ?>
+                        </div>
                     <?php endif; ?>
                     <div class="p-6 space-y-3">
                         <div class="flex items-center justify-between text-[11px]">

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArticleItem, ServiceCategory } from '../../data/companyData';
+import { ArticleItem, PortfolioImageItem, ServiceCategory } from '../../data/companyData';
 import {
   Plus,
   Edit3,
@@ -12,6 +12,7 @@ import {
   X,
   Upload,
   Image as ImageIcon,
+  Images,
   Tag,
   Clock,
   User,
@@ -19,9 +20,18 @@ import {
   Layers,
   Sparkles,
   ExternalLink,
-  FolderOpen
+  FolderOpen,
+  Link2
 } from 'lucide-react';
-import { MediaLibraryPickerModal, recordUploadedMedia } from './MediaLibraryPickerModal';
+import {
+  MediaLibraryPickerModal,
+  MediaLibraryItem,
+  compressImageToWebPDataUrl,
+  normalizeUniversalImageUrl,
+  handleUniversalImgError,
+  extractImageFilesFromDataTransfer,
+  recordUploadedMedia
+} from './MediaLibraryPickerModal';
 
 interface AdminArticlesProps {
   articles: ArticleItem[];
@@ -74,6 +84,7 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
     author: 'Tim Teknis PT. KGS',
     readTime: '4 min baca',
     imageUrl: '',
+    images: [],
     labels: ['Solusi B2B'],
     isFeatured: false,
     status: 'published',
@@ -83,6 +94,9 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
 
   const [newTagInput, setNewTagInput] = useState('');
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
+  const [photoInputTab, setPhotoInputTab] = useState<'upload' | 'media' | 'url'>('upload');
+  const [multiUrlInput, setMultiUrlInput] = useState('');
+  const [isCompressingUpload, setIsCompressingUpload] = useState(false);
 
   const filtered = articles.filter(a => {
     const matchSearch =
@@ -95,7 +109,77 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
     return matchSearch && matchCat && matchStatus;
   });
 
+  const buildInitialGallery = (art?: ArticleItem | null): PortfolioImageItem[] => {
+    if (!art) return [];
+    if (art.images && art.images.length > 0) {
+      return art.images.map((im, i) => ({
+        ...im,
+        imageUrl: normalizeUniversalImageUrl(im.imageUrl) || im.imageUrl,
+        sortOrder: im.sortOrder || i + 1
+      }));
+    }
+    if (art.imageUrl) {
+      return [
+        {
+          id: `${art.id}-cover`,
+          imageUrl: normalizeUniversalImageUrl(art.imageUrl) || art.imageUrl,
+          caption: art.title,
+          sortOrder: 1,
+          isPrimary: true
+        }
+      ];
+    }
+    return [];
+  };
+
+  const syncGalleryToFormData = (nextImages: PortfolioImageItem[]) => {
+    const normalized = nextImages.map((im, idx) => ({
+      ...im,
+      sortOrder: idx + 1
+    }));
+    const primary = normalized.find(im => im.isPrimary) || normalized[0];
+    if (primary && !normalized.some(im => im.isPrimary)) {
+      primary.isPrimary = true;
+    }
+    setFormData(prev => ({
+      ...prev,
+      images: normalized,
+      imageUrl: primary?.imageUrl || ''
+    }));
+  };
+
+  const appendNewPhotosToForm = (newEntries: { url: string; caption?: string }[]) => {
+    if (!newEntries.length) return;
+    setFormData(prev => {
+      const existing = [...(prev.images || [])];
+      if (existing.length === 0 && prev.imageUrl) {
+        existing.push({
+          id: `art-cover-${Date.now()}`,
+          imageUrl: normalizeUniversalImageUrl(prev.imageUrl) || prev.imageUrl,
+          caption: prev.title || 'Cover Artikel',
+          sortOrder: 1,
+          isPrimary: true
+        });
+      }
+      const added: PortfolioImageItem[] = newEntries.map((entry, idx) => ({
+        id: `art-img-${Date.now()}-${idx}`,
+        imageUrl: normalizeUniversalImageUrl(entry.url) || entry.url,
+        caption: entry.caption || prev.title || `Foto Artikel ${existing.length + idx + 1}`,
+        sortOrder: existing.length + idx + 1,
+        isPrimary: existing.length === 0 && idx === 0
+      }));
+      const merged = [...existing, ...added];
+      const primary = merged.find(im => im.isPrimary) || merged[0];
+      return {
+        ...prev,
+        images: merged,
+        imageUrl: primary?.imageUrl || prev.imageUrl || ''
+      };
+    });
+  };
+
   const handleOpenCreate = () => {
+    const defaultImg = PRESET_ARTICLE_IMAGES[0].url;
     setFormData({
       title: '',
       categoryId: categories[0]?.id || 'cat_comp_net',
@@ -103,7 +187,16 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
       content: '',
       author: 'Tim Teknis PT. KGS',
       readTime: '5 min baca',
-      imageUrl: PRESET_ARTICLE_IMAGES[0].url,
+      imageUrl: defaultImg,
+      images: [
+        {
+          id: `art-init-${Date.now()}`,
+          imageUrl: defaultImg,
+          caption: PRESET_ARTICLE_IMAGES[0].label,
+          sortOrder: 1,
+          isPrimary: true
+        }
+      ],
       labels: ['Infrastruktur', 'Solusi B2B'],
       isFeatured: false,
       status: 'published',
@@ -111,40 +204,84 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
       metaDescription: ''
     });
     setNewTagInput('');
+    setMultiUrlInput('');
+    setPhotoInputTab('upload');
     setIsCreating(true);
     setEditingArticle(null);
   };
 
   const handleOpenEdit = (art: ArticleItem) => {
+    const initialImgs = buildInitialGallery(art);
     setEditingArticle(art);
     setFormData({
       ...art,
+      images: initialImgs,
+      imageUrl: (initialImgs.find(i => i.isPrimary) || initialImgs[0])?.imageUrl || art.imageUrl,
       labels: art.labels || []
     });
     setNewTagInput('');
+    setMultiUrlInput('');
+    setPhotoInputTab('upload');
     setIsCreating(false);
   };
 
-  const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      alert('File harus berupa berkas gambar (JPG, PNG, WebP, SVG)!');
-      return;
+  const processArticleFiles = async (rawFiles: File[]) => {
+    const imgFiles = rawFiles.filter(
+      f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name)
+    );
+    if (!imgFiles.length) return;
+    setIsCompressingUpload(true);
+    try {
+      const entries: { url: string; caption?: string }[] = [];
+      for (const file of imgFiles) {
+        try {
+          const { dataUrl: webpDataUrl } = await compressImageToWebPDataUrl(file);
+          const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+          if (webpDataUrl) {
+            recordUploadedMedia(
+              webpDataUrl,
+              formData.title || baseName || file.name,
+              'Artikel & Berita',
+              file.name
+            );
+            entries.push({ url: webpDataUrl, caption: baseName || formData.title });
+          }
+        } catch {
+          // Skip invalid file
+        }
+      }
+      if (entries.length) {
+        appendNewPhotosToForm(entries);
+      }
+    } finally {
+      setIsCompressingUpload(false);
     }
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
-      recordUploadedMedia(
-        result,
-        formData.title || baseName,
-        'Artikel & Berita',
-        file.name
-      );
-      setFormData(prev => ({ ...prev, imageUrl: result }));
-    };
-    reader.readAsDataURL(file);
+  };
+
+  const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files;
+    if (!list || list.length === 0) return;
+    await processArticleFiles(Array.from(list));
+    e.target.value = '';
+  };
+
+  const handleAddMultiUrlsToArticle = () => {
+    const lines = multiUrlInput
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(Boolean);
+    if (!lines.length) return;
+    const entries = lines
+      .map(line => {
+        const parts = line.split('::').map(p => p.trim());
+        const normUrl = normalizeUniversalImageUrl(parts[0]) || parts[0];
+        return { url: normUrl, caption: parts[1] || '' };
+      })
+      .filter(e => Boolean(e.url));
+    if (entries.length) {
+      appendNewPhotosToForm(entries);
+      setMultiUrlInput('');
+    }
   };
 
   const handleAddTag = (tagToAdd?: string) => {
@@ -173,12 +310,33 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '');
 
+    const galleryImages =
+      formData.images && formData.images.length > 0
+        ? formData.images
+        : formData.imageUrl
+          ? [
+              {
+                id: `art-cover-${Date.now()}`,
+                imageUrl: normalizeUniversalImageUrl(formData.imageUrl) || formData.imageUrl,
+                caption: formData.title,
+                sortOrder: 1,
+                isPrimary: true
+              }
+            ]
+          : [];
+    const primaryCover =
+      (galleryImages.find(im => im.isPrimary) || galleryImages[0])?.imageUrl ||
+      formData.imageUrl ||
+      PRESET_ARTICLE_IMAGES[0].url;
+
     if (editingArticle) {
       const updated = articles.map(a =>
         a.id === editingArticle.id
           ? ({
               ...a,
               ...formData,
+              imageUrl: primaryCover,
+              images: galleryImages,
               categoryName: catName,
               slug,
               labels: formData.labels || [],
@@ -199,7 +357,8 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
         content: formData.content,
         author: formData.author || 'Tim Teknis PT. KGS',
         readTime: formData.readTime || '5 min baca',
-        imageUrl: formData.imageUrl || PRESET_ARTICLE_IMAGES[0].url,
+        imageUrl: primaryCover,
+        images: galleryImages,
         labels: formData.labels || ['Solusi B2B'],
         isFeatured: !!formData.isFeatured,
         status: (formData.status as 'published' | 'draft') || 'published',
@@ -373,21 +532,33 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
                   </td>
                 </tr>
               ) : (
-                filtered.map(art => (
+                filtered.map(art => {
+                  const artGallery = buildInitialGallery(art);
+                  const coverUrl =
+                    (artGallery.find(i => i.isPrimary) || artGallery[0])?.imageUrl ||
+                    normalizeUniversalImageUrl(art.imageUrl) ||
+                    art.imageUrl;
+                  return (
                   <tr key={art.id} className="hover:bg-slate-50 transition group">
-                    {/* Cover Thumbnail */}
+                    {/* Cover Thumbnail + Photo Count */}
                     <td className="p-3.5">
-                      <div className="w-14 h-11 rounded-lg overflow-hidden bg-slate-900 border border-slate-200 shrink-0 relative">
-                        {art.imageUrl ? (
+                      <div className="w-16 h-12 rounded-lg overflow-hidden bg-slate-900 border border-slate-200 shrink-0 relative">
+                        {coverUrl ? (
                           <img
-                            src={art.imageUrl}
+                            src={coverUrl}
                             alt={art.title}
+                            onError={handleUniversalImgError}
                             className="w-full h-full object-cover"
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-slate-400">
                             <ImageIcon className="w-4 h-4" />
                           </div>
+                        )}
+                        {artGallery.length > 1 && (
+                          <span className="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded bg-blue-600 text-white text-[9px] font-extrabold">
+                            {artGallery.length}
+                          </span>
                         )}
                       </div>
                     </td>
@@ -398,6 +569,11 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
                         {art.title}
                       </div>
                       <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                        {artGallery.length > 0 && (
+                          <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded text-[10px] font-bold">
+                            🖼️ {artGallery.length} Foto
+                          </span>
+                        )}
                         {art.labels && art.labels.length > 0 ? (
                           art.labels.map((lbl, idx) => (
                             <span
@@ -417,6 +593,19 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
                           </span>
                         )}
                       </div>
+                      {artGallery.length > 1 && (
+                        <div className="flex items-center gap-1 mt-1.5">
+                          {artGallery.slice(0, 5).map((th, ti) => (
+                            <img
+                              key={th.id || ti}
+                              src={th.imageUrl}
+                              alt=""
+                              onError={handleUniversalImgError}
+                              className="w-7 h-5 rounded object-cover border border-slate-200"
+                            />
+                          ))}
+                        </div>
+                      )}
                     </td>
 
                     {/* Category */}
@@ -496,7 +685,8 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -579,88 +769,234 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
                 </div>
               </div>
 
-              {/* COVER IMAGE UPLOAD & PRESET SECTION */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="block font-bold text-slate-900 text-xs">
-                    Gambar Cover / Featured Image Artikel
-                  </label>
-                  <span className="text-[10px] text-slate-500">Mendukung file JPG, PNG, WebP</span>
+              {/* 3 ALTERNATIF MULTI-PHOTO GALLERY FOR ARTICLE */}
+              <div className="p-4 bg-gradient-to-br from-blue-50 via-indigo-50/40 to-slate-50 border-2 border-blue-200 rounded-2xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block font-extrabold text-blue-950 text-xs">
+                      🖼️ 3 Alternatif Menambahkan Banyak Foto Dokumentasi &amp; Cover Artikel ({(formData.images || []).length} Foto)
+                    </label>
+                    <span className="text-[11px] text-slate-600">
+                      Foto pertama atau bertanda ★ Sampul akan menjadi Cover Artikel; seluruh foto tampil sebagai galeri di halaman baca.
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Auto-WebP</span>
                 </div>
 
-                {/* Preview Box */}
-                {formData.imageUrl ? (
-                  <div className="relative h-44 w-full rounded-xl overflow-hidden border border-slate-300 bg-slate-900 shadow-xs">
-                    <img
-                      src={formData.imageUrl}
-                      alt="Cover Preview"
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, imageUrl: '' })}
-                      className="absolute top-2 right-2 px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold cursor-pointer shadow-md flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Hapus Gambar</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="h-28 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center text-slate-400 bg-white">
-                    <ImageIcon className="w-8 h-8 mb-1 text-slate-300" />
-                    <span className="text-xs font-medium">Belum ada gambar cover dipilih</span>
+                {/* Tab Switcher 3 Alternatif */}
+                <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setPhotoInputTab('upload')}
+                    className={`flex-1 py-1.5 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      photoInputTab === 'upload' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>1. Multi-File / 1 Folder</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoInputTab('media')}
+                    className={`flex-1 py-1.5 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      photoInputTab === 'media' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Images className="w-3.5 h-3.5" />
+                    <span>2. Pustaka Media (Multi-Select)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoInputTab('url')}
+                    className={`flex-1 py-1.5 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      photoInputTab === 'url' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>3. Multi-URL / Google Drive</span>
+                  </button>
+                </div>
+
+                {/* Panel Alternatif 1 */}
+                {photoInputTab === 'upload' && (
+                  <div
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={async e => {
+                      e.preventDefault();
+                      const files = await extractImageFilesFromDataTransfer(e.dataTransfer);
+                      if (files.length) await processArticleFiles(files);
+                    }}
+                    className="p-4 bg-white border-2 border-dashed border-blue-300 rounded-xl space-y-2.5 text-center"
+                  >
+                    <div className="text-xs font-bold text-slate-800">
+                      Drag &amp; Drop Banyak File atau 1 Folder Foto ke Sini
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Otomatis dikompresi ke format WebP ringan dan tersimpan ke Pustaka Media.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <label className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs cursor-pointer inline-flex items-center gap-1.5 transition shadow-xs">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Pilih Banyak File...</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={handleImageFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      <label className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs cursor-pointer inline-flex items-center gap-1.5 transition shadow-xs">
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Upload 1 Folder Penuh</span>
+                        <input
+                          type="file"
+                          multiple
+                          {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                          onChange={handleImageFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {isCompressingUpload && (
+                      <div className="text-[11px] font-bold text-blue-700 animate-pulse">
+                        ⏳ Mengompresi foto ke WebP...
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Upload & Preset Buttons */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <label className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition shadow-xs">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Choose File / Upload Foto</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsMediaPickerOpen(true)}
-                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition shadow-xs"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    <span>🖼️ Pilih dari Media &amp; Upload Gambar</span>
-                  </button>
-
-                  <input
-                    type="url"
-                    value={formData.imageUrl && formData.imageUrl.startsWith('data:') ? '' : formData.imageUrl}
-                    onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
-                    placeholder="Atau tempel URL gambar..."
-                    className="flex-1 min-w-[200px] border border-slate-200 rounded-lg p-2 text-xs bg-white"
-                  />
-                </div>
-
-                {/* Preset Suggestions */}
-                <div>
-                  <span className="text-[11px] font-semibold text-slate-500 block mb-1.5">
-                    Pilihan Cepat Foto Tema B2B KGS:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PRESET_ARTICLE_IMAGES.map((preset, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setFormData({ ...formData, imageUrl: preset.url })}
-                        className="px-2.5 py-1 bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-lg text-[11px] font-medium transition cursor-pointer"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                {/* Panel Alternatif 2 */}
+                {photoInputTab === 'media' && (
+                  <div className="p-4 bg-white border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-slate-800 text-xs">Pilih Banyak Foto Sekaligus dari Pustaka Media</div>
+                      <p className="text-[11px] text-slate-500">Centang beberapa gambar yang sudah tersedia atau unggah baru di dalam modal Pustaka Media.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsMediaPickerOpen(true)}
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs cursor-pointer inline-flex items-center gap-1.5 transition"
+                    >
+                      <Images className="w-3.5 h-3.5" />
+                      <span>Buka Pustaka Media</span>
+                    </button>
                   </div>
-                </div>
+                )}
+
+                {/* Panel Alternatif 3 */}
+                {photoInputTab === 'url' && (
+                  <div className="p-3.5 bg-white border border-emerald-200 rounded-xl space-y-2.5">
+                    <label className="block font-bold text-slate-800 text-[11px]">
+                      Tempel Banyak URL Gambar atau Link Share Google Drive (1 Baris = 1 Foto, Opsional <code>:: Keterangan</code>)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={multiUrlInput}
+                      onChange={e => setMultiUrlInput(e.target.value)}
+                      placeholder={`https://drive.google.com/file/d/1A2B3C.../view?usp=sharing :: Ilustrasi Topologi Fiber\nhttps://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200 :: Rak Server NOC`}
+                      className="w-full border border-slate-300 rounded-xl p-2.5 text-[11px] font-mono bg-white"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1">
+                        {PRESET_ARTICLE_IMAGES.map((preset, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => appendNewPhotosToForm([{ url: preset.url, caption: preset.label }])}
+                            className="px-2 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 rounded text-[10px] font-semibold cursor-pointer"
+                          >
+                            + {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAddMultiUrlsToArticle}
+                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs cursor-pointer"
+                      >
+                        + Tambahkan Semua URL ke Galeri
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Grid Galeri Foto Artikel Terdaftar */}
+                {formData.images && formData.images.length > 0 ? (
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
+                      Daftar Foto Artikel ({formData.images.length} Gambar):
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      {formData.images.map((im, idx) => (
+                        <div key={im.id || idx} className="bg-white border border-slate-200 rounded-xl p-2 space-y-1.5">
+                          <div className="relative aspect-16/10 rounded-lg overflow-hidden bg-slate-900">
+                            <img
+                              src={normalizeUniversalImageUrl(im.imageUrl) || im.imageUrl}
+                              alt={im.caption || ''}
+                              onError={handleUniversalImgError}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
+                              #{idx + 1}
+                            </span>
+                            {im.isPrimary && (
+                              <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold uppercase">
+                                Cover Utama
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={im.caption || ''}
+                            onChange={e => {
+                              const next = (formData.images || []).map((item, i) =>
+                                i === idx ? { ...item, caption: e.target.value } : item
+                              );
+                              syncGalleryToFormData(next);
+                            }}
+                            placeholder="Caption foto..."
+                            className="w-full border border-slate-200 rounded px-2 py-1 text-[11px]"
+                          />
+                          <div className="flex items-center justify-between text-[10px] pt-0.5">
+                            {!im.isPrimary ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = (formData.images || []).map((item, i) => ({
+                                    ...item,
+                                    isPrimary: i === idx
+                                  }));
+                                  syncGalleryToFormData(next);
+                                }}
+                                className="text-blue-600 hover:underline font-bold cursor-pointer"
+                              >
+                                ★ Jadikan Cover
+                              </button>
+                            ) : (
+                              <span className="text-emerald-700 font-bold">★ Cover Aktif</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = (formData.images || []).filter((_, i) => i !== idx);
+                                syncGalleryToFormData(next);
+                              }}
+                              className="text-rose-600 hover:underline font-bold cursor-pointer"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-24 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center text-slate-400 bg-white">
+                    <ImageIcon className="w-6 h-6 mb-1 text-slate-300" />
+                    <span className="text-xs font-medium">Belum ada foto dipilih untuk artikel ini</span>
+                  </div>
+                )}
               </div>
 
               {/* LABELS / TAGS SECTION */}
@@ -852,7 +1188,27 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
 
             {previewArticle.imageUrl && (
               <div className="h-56 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-900">
-                <img src={previewArticle.imageUrl} alt={previewArticle.title} className="w-full h-full object-cover" />
+                <img
+                  src={normalizeUniversalImageUrl(previewArticle.imageUrl) || previewArticle.imageUrl}
+                  alt={previewArticle.title}
+                  onError={handleUniversalImgError}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {previewArticle.images && previewArticle.images.length > 1 && (
+              <div className="grid grid-cols-4 gap-2">
+                {previewArticle.images.map((im, i) => (
+                  <div key={im.id || i} className="aspect-16/10 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                    <img
+                      src={normalizeUniversalImageUrl(im.imageUrl) || im.imageUrl}
+                      alt={im.caption || ''}
+                      onError={handleUniversalImgError}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ))}
               </div>
             )}
 
@@ -889,13 +1245,17 @@ export const AdminArticles: React.FC<AdminArticlesProps> = ({
         </div>
       )}
 
-      {/* Modal Pilih dari Media & Upload Gambar */}
+      {/* Modal Pilih Banyak Foto dari Media & Upload Gambar */}
       <MediaLibraryPickerModal
         isOpen={isMediaPickerOpen}
         onClose={() => setIsMediaPickerOpen(false)}
-        title="Pilih Cover Artikel dari Media & Upload Gambar"
-        onSelect={item => {
-          setFormData(prev => ({ ...prev, imageUrl: item.url }));
+        multiple
+        title="Pilih Banyak Foto dari Media untuk Artikel"
+        onSelect={(item: MediaLibraryItem) => {
+          appendNewPhotosToForm([{ url: item.url, caption: item.title }]);
+        }}
+        onSelectMultiple={(items: MediaLibraryItem[]) => {
+          appendNewPhotosToForm(items.map(it => ({ url: it.url, caption: it.title })));
         }}
       />
     </div>

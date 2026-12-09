@@ -2,6 +2,8 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/database.php';
 
+ensure_post_images_table($pdo);
+
 $slug = trim($_GET['slug'] ?? '');
 if ($slug === '') {
     header('Location: blog.php');
@@ -33,6 +35,20 @@ $category_label = !empty($post['category_name']) ? $post['category_name'] : ($po
 $author_label   = !empty($post['author']) ? $post['author'] : ($post['author_name'] ?? 'Tim Teknis PT. KGS');
 $summary_text   = !empty($post['summary']) ? $post['summary'] : ($post['excerpt'] ?? '');
 $post_labels    = array_values(array_filter(array_map('trim', explode(',', (string)($post['labels'] ?? '')))));
+
+$post_images = get_post_images($pdo, (int)$post['id'], $post['featured_image'] ?? '', (string)$post['title']);
+$js_slides = [];
+foreach ($post_images as $idx => $im) {
+    $resolved = resolve_image_src((string)($im['image_path'] ?? ''), false);
+    if ($resolved === '') {
+        continue;
+    }
+    $js_slides[] = [
+        'src' => $resolved,
+        'caption' => (string)($im['caption'] ?: ($post['title'] . ' — Foto ' . ($idx + 1))),
+        'alt' => (string)($im['alt_text'] ?: (!empty($post['alt_image']) ? $post['alt_image'] : $post['title'])),
+    ];
+}
 
 $page_title = !empty($post['meta_title']) ? $post['meta_title'] : $post['title'];
 $page_desc  = !empty($post['meta_description']) ? $post['meta_description'] : ($summary_text ?: substr(strip_tags((string)$post['content']), 0, 155));
@@ -70,6 +86,10 @@ require_once __DIR__ . '/includes/header.php';
             <span>Oleh: <strong class="text-slate-200" data-live-record="posts:<?= (int)$post['id'] ?>:author"><?= e($author_label) ?></strong></span>
             <span>•</span>
             <span>Diterbitkan: <?= date('d M Y', strtotime($post['created_at'])) ?></span>
+            <?php if (count($js_slides) > 1): ?>
+                <span>•</span>
+                <span class="text-blue-300 font-semibold">🖼️ <?= count($js_slides) ?> Foto Dokumentasi</span>
+            <?php endif; ?>
         </div>
     </div>
 </section>
@@ -79,9 +99,55 @@ require_once __DIR__ . '/includes/header.php';
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-10">
             <div class="lg:col-span-8 space-y-6">
-                <?php if (!empty($post['featured_image'])): ?>
-                    <div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
-                        <img src="<?= e($post['featured_image']) ?>" alt="<?= e(!empty($post['alt_image']) ? $post['alt_image'] : $post['title']) ?>" data-live-img="post_image:<?= (int)$post['id'] ?>" class="w-full h-64 sm:h-80 object-cover">
+                <?php if (!empty($js_slides)): ?>
+                    <div class="space-y-3">
+                        <div class="relative rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-950 group">
+                            <img id="kgsBlogMainSlideImg"
+                                 src="<?= e($js_slides[0]['src']) ?>"
+                                 alt="<?= e($js_slides[0]['alt']) ?>"
+                                 data-live-img="post_image:<?= (int)$post['id'] ?>"
+                                 onclick="window.openBlogLightbox(window.kgsBlogSlideIdx || 0)"
+                                 onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1600';}"
+                                 class="w-full h-64 sm:h-96 object-cover cursor-zoom-in transition duration-300">
+
+                            <?php if (count($js_slides) > 1): ?>
+                                <button type="button" onclick="window.moveBlogSlide(-1)" aria-label="Foto Sebelumnya"
+                                        class="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/75 hover:bg-blue-600 text-white font-bold flex items-center justify-center border border-white/20 shadow cursor-pointer transition">
+                                    &larr;
+                                </button>
+                                <button type="button" onclick="window.moveBlogSlide(1)" aria-label="Foto Berikutnya"
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/75 hover:bg-blue-600 text-white font-bold flex items-center justify-center border border-white/20 shadow cursor-pointer transition">
+                                    &rarr;
+                                </button>
+                                <span id="kgsBlogSlideCounter" class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-bold border border-white/20">
+                                    Slide 1 / <?= count($js_slides) ?>
+                                </span>
+                            <?php endif; ?>
+
+                            <button type="button" onclick="window.openBlogLightbox(window.kgsBlogSlideIdx || 0)"
+                                    class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white text-[11px] font-bold border border-white/20 cursor-pointer transition">
+                                🔍 Perbesar
+                            </button>
+
+                            <div id="kgsBlogMainCaption" class="px-4 py-2.5 bg-slate-900/90 text-slate-200 text-xs border-t border-slate-800">
+                                <?= e($js_slides[0]['caption']) ?>
+                            </div>
+                        </div>
+
+                        <?php if (count($js_slides) > 1): ?>
+                            <div class="flex items-center gap-2 overflow-x-auto pb-1">
+                                <?php foreach ($js_slides as $s_idx => $sl): ?>
+                                    <button type="button"
+                                            data-slide-idx="<?= $s_idx ?>"
+                                            onclick="window.setBlogSlide(<?= $s_idx ?>)"
+                                            class="kgs-blog-thumb relative w-20 h-14 rounded-xl overflow-hidden border-2 <?= $s_idx === 0 ? 'border-blue-600 ring-2 ring-blue-500/30' : 'border-slate-200 opacity-75 hover:opacity-100' ?> shrink-0 cursor-pointer transition bg-slate-900">
+                                        <img src="<?= e($sl['src']) ?>" alt="<?= e($sl['alt']) ?>"
+                                             onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w400';}"
+                                             class="w-full h-full object-cover">
+                                    </button>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
 
@@ -130,4 +196,119 @@ require_once __DIR__ . '/includes/header.php';
     </div>
 </section>
 
+<!-- Fullscreen Lightbox Modal -->
+<div id="kgsBlogLightbox" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs items-center justify-center p-4" onclick="if(event.target===this) window.closeBlogLightbox()">
+    <div class="relative max-w-5xl w-full flex flex-col items-center gap-3">
+        <div class="w-full flex items-center justify-between text-white text-xs">
+            <span id="kgsBlogLightboxCounter" class="font-bold bg-white/10 px-3 py-1 rounded-full">1 / 1</span>
+            <button type="button" onclick="window.closeBlogLightbox()" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-rose-600 font-bold cursor-pointer transition">
+                ✕ Tutup (ESC)
+            </button>
+        </div>
+        <div class="relative w-full flex items-center justify-center bg-black/50 rounded-2xl overflow-hidden border border-white/15">
+            <img id="kgsBlogLightboxImg" src="" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1600';}" class="max-h-[78vh] w-auto max-w-full object-contain">
+            <?php if (count($js_slides) > 1): ?>
+                <button type="button" onclick="window.moveBlogLightbox(-1)" class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white font-bold border border-white/25 cursor-pointer">&larr;</button>
+                <button type="button" onclick="window.moveBlogLightbox(1)" class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white font-bold border border-white/25 cursor-pointer">&rarr;</button>
+            <?php endif; ?>
+        </div>
+        <div id="kgsBlogLightboxCaption" class="text-xs text-slate-200 text-center max-w-2xl"></div>
+    </div>
+</div>
+
+<?php if (!empty($js_slides)): ?>
+<script>
+(function() {
+    var slides = <?= json_encode($js_slides, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    window.kgsBlogSlideIdx = 0;
+
+    function updateSlideView(idx) {
+        if (!slides.length) return;
+        idx = ((idx % slides.length) + slides.length) % slides.length;
+        window.kgsBlogSlideIdx = idx;
+        var item = slides[idx];
+
+        var mainImg = document.getElementById('kgsBlogMainSlideImg');
+        var mainCap = document.getElementById('kgsBlogMainCaption');
+        var counter = document.getElementById('kgsBlogSlideCounter');
+        if (mainImg) {
+            mainImg.src = item.src;
+            mainImg.alt = item.alt || item.caption || '';
+        }
+        if (mainCap) mainCap.textContent = item.caption || '';
+        if (counter) counter.textContent = 'Slide ' + (idx + 1) + ' / ' + slides.length;
+
+        document.querySelectorAll('.kgs-blog-thumb').forEach(function(btn) {
+            var bIdx = parseInt(btn.getAttribute('data-slide-idx') || '-1', 10);
+            if (bIdx === idx) {
+                btn.classList.add('border-blue-600', 'ring-2', 'ring-blue-500/30');
+                btn.classList.remove('border-slate-200', 'opacity-75');
+            } else {
+                btn.classList.remove('border-blue-600', 'ring-2', 'ring-blue-500/30');
+                btn.classList.add('border-slate-200', 'opacity-75');
+            }
+        });
+
+        var lb = document.getElementById('kgsBlogLightbox');
+        if (lb && !lb.classList.contains('hidden')) {
+            renderLightbox(idx);
+        }
+    }
+
+    function renderLightbox(idx) {
+        if (!slides.length) return;
+        var item = slides[idx];
+        var imgEl = document.getElementById('kgsBlogLightboxImg');
+        var capEl = document.getElementById('kgsBlogLightboxCaption');
+        var cntEl = document.getElementById('kgsBlogLightboxCounter');
+        if (imgEl) {
+            imgEl.src = item.src;
+            imgEl.alt = item.alt || item.caption || '';
+        }
+        if (capEl) capEl.textContent = item.caption || '';
+        if (cntEl) cntEl.textContent = (idx + 1) + ' / ' + slides.length;
+    }
+
+    window.setBlogSlide = function(idx) {
+        updateSlideView(idx);
+    };
+
+    window.moveBlogSlide = function(delta) {
+        updateSlideView((window.kgsBlogSlideIdx || 0) + delta);
+    };
+
+    window.openBlogLightbox = function(idx) {
+        updateSlideView(idx);
+        var lb = document.getElementById('kgsBlogLightbox');
+        if (lb) {
+            renderLightbox(window.kgsBlogSlideIdx || 0);
+            lb.classList.remove('hidden');
+            lb.classList.add('flex');
+        }
+    };
+
+    window.closeBlogLightbox = function() {
+        var lb = document.getElementById('kgsBlogLightbox');
+        if (lb) {
+            lb.classList.add('hidden');
+            lb.classList.remove('flex');
+        }
+    };
+
+    window.moveBlogLightbox = function(delta) {
+        window.moveBlogSlide(delta);
+    };
+
+    document.addEventListener('keydown', function(e) {
+        var lb = document.getElementById('kgsBlogLightbox');
+        if (!lb || lb.classList.contains('hidden')) return;
+        if (e.key === 'Escape') window.closeBlogLightbox();
+        else if (e.key === 'ArrowLeft') window.moveBlogLightbox(-1);
+        else if (e.key === 'ArrowRight') window.moveBlogLightbox(1);
+    });
+})();
+</script>
+<?php endif; ?>
+
 <?php require_once __DIR__ . '/includes/footer.php'; ?>
+

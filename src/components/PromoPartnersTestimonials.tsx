@@ -105,7 +105,7 @@ export const PromoSection: React.FC<PromoSectionProps> = ({
     }
   };
 
-  const waQuoteUrl = `https://wa.me/${COMPANY_INFO.whatsapp}?text=${encodeURIComponent(
+  const waQuoteUrl = `https://wa.me/${COMPANY_INFO.officePalembang.whatsappRaw}?text=${encodeURIComponent(
     `Halo PT. Kreatif Global Solusindo, saya ingin mengajukan Permintaan Penawaran Harga:\n\nNama: ${formData.name}\nPerusahaan/Instansi: ${formData.company || '-'}\nEmail: ${formData.email || '-'}\nNo. WA: ${formData.phone}\nBidang/Layanan: ${formData.service}\nLokasi: ${formData.location || '-'}\nKebutuhan: ${formData.message || '-'}`
   )}`;
 
@@ -516,7 +516,7 @@ export const KemitraanSection: React.FC<KemitraanSectionProps> = ({
   isLiveEditMode = false,
   onOpenAdminSection,
 }) => {
-  const waResellerLink = `https://wa.me/${COMPANY_INFO.whatsapp}?text=${encodeURIComponent(
+  const waResellerLink = `https://wa.me/${COMPANY_INFO.officePalembang.whatsappRaw}?text=${encodeURIComponent(
     'Halo PT. Kreatif Global Solusindo (KGSNet), saya tertarik untuk mendaftar program kerjasama kemitraan reseller layanan internet KGSNet.'
   )}`;
 
@@ -738,7 +738,15 @@ export const TestimoniSection: React.FC<TestimoniSectionProps> = ({
   onOpenAdminSection,
 }) => {
   const [selectedSector, setSelectedSector] = useState<string>('Semua');
-  const [formState, setFormState] = useState({
+  const [formState, setFormState] = useState<{
+    personName: string;
+    roleOrDepartment: string;
+    clientName: string;
+    sector: TestimonialItem['sector'];
+    serviceUsed: string;
+    rating: number;
+    quote: string;
+  }>({
     personName: '',
     roleOrDepartment: '',
     clientName: '',
@@ -778,6 +786,7 @@ export const TestimoniSection: React.FC<TestimoniSectionProps> = ({
         serviceUsed: formState.serviceUsed,
         rating: formState.rating,
         quote: formState.quote.trim(),
+        projectYear: String(new Date().getFullYear()),
         isActive: true,
       });
     }
@@ -921,7 +930,7 @@ export const TestimoniSection: React.FC<TestimoniSectionProps> = ({
                   </label>
                   <select
                     value={formState.sector}
-                    onChange={e => setFormState({ ...formState, sector: e.target.value })}
+                    onChange={e => setFormState({ ...formState, sector: e.target.value as TestimonialItem['sector'] })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:border-blue-600"
                   >
                     {sectors

@@ -71,6 +71,7 @@ import { PdfAuditModal } from './components/PdfAuditModal';
 import { PhpExportModal } from './components/PhpExportModal';
 import { StaticPageModal } from './components/StaticPageModal';
 import { LiveWebsiteEditorBar } from './components/LiveWebsiteEditorBar';
+import { FloatingWhatsAppWidget } from './components/FloatingWhatsAppWidget';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 
 export default function App() {
@@ -245,8 +246,13 @@ export default function App() {
         if (!merged.logoTextColor) {
           merged.logoTextColor = DEFAULT_COMPANY_SETTINGS.logoTextColor || '#ffffff';
         }
-        if (!merged.companyNameColor) {
-          merged.companyNameColor = DEFAULT_COMPANY_SETTINGS.companyNameColor || '#0f172a';
+        if (
+          !merged.companyNameColor ||
+          merged.companyNameColor.toLowerCase() === '#0f172a' ||
+          merged.companyNameColor.toLowerCase() === '#1e293b' ||
+          merged.companyNameColor.toLowerCase() === '#000000'
+        ) {
+          merged.companyNameColor = DEFAULT_COMPANY_SETTINGS.companyNameColor || '#2563eb';
         }
         if (!merged.sloganColor) {
           merged.sloganColor = DEFAULT_COMPANY_SETTINGS.sloganColor || '#2563eb';
@@ -444,13 +450,13 @@ export default function App() {
         if (hasAll8AndOrder) {
           return parsed.map(c => ({
             ...c,
-            primaryImageUrl: (c.primaryImageUrl || '').replace(
+            coverImage: (c.coverImage || '').replace(
               'photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=1200&q=80',
               'photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=1200&h=675&q=80'
             ),
             images: (c.images || []).map(img => ({
               ...img,
-              imageUrl: (img.imageUrl || '').replace(
+              imagePath: (img.imagePath || '').replace(
                 'photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=1200&q=80',
                 'photo-1544724569-5f546fd6f2b5?auto=format&fit=crop&w=1200&h=675&q=80'
               )
@@ -1140,7 +1146,7 @@ export default function App() {
                   onRequestConsultation={handleRequestQuote}
                 />
 
-                {/* Tentang Kami */}
+                {/* Beranda: Profile KGS Secara Umum, Sejarah, Visi & Misi, Budaya, Komitmen, Pengalaman & Dedikasi */}
                 <AboutSection
                   pageContent={getPageBySlug('tentang-kami')}
                   companySettings={companySettings}
@@ -1154,113 +1160,163 @@ export default function App() {
                   }}
                 />
 
-                {/* 2. Produk & Layanan */}
-                <ServicesSection
-                  services={services}
-                  categories={categories}
-                  projects={projects}
-                  onRequestQuote={handleRequestQuote}
-                  pageContent={getPageBySlug('layanan')}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                {/* Navigasi Cepat Menu Utama Website */}
+                <section className="py-12 bg-slate-50 border-t border-slate-200">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="text-center max-w-3xl mx-auto mb-8">
+                      <span className="text-xs font-extrabold uppercase tracking-widest text-blue-600">Eksplorasi Layanan & Informasi KGS</span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Menu Layanan & Informasi Resmi</h2>
+                      <p className="text-xs sm:text-sm text-slate-600 mt-2">
+                        Pilih halaman menu di bawah ini untuk melihat detail 7 bidang Produk & Layanan beserta dokumentasi proyek, form penawaran harga (Promo), daftar Client / Pelanggan, peluang Kemitraan, Testimoni, dan Kontak resmi kami.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateRoute('layanan')}
+                        className="text-left p-5 rounded-2xl bg-white hover:bg-blue-50/40 border border-slate-200 hover:border-blue-400 shadow-2xs transition group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-extrabold">Produk & Layanan</span>
+                          <span className="text-blue-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 group-hover:text-blue-600">7 Bidang Pekerjaan & Dokumentasi</h3>
+                        <p className="text-xs text-slate-600 mt-1">Data Networking, Radio Komunikasi, PABX, CCTV, Access Door, Fire Alarm / Public Address & Nursecall, dan ISP.</p>
+                      </button>
 
-                {/* 3. Promo */}
-                <PromoSection
-                  promos={promos}
-                  onRequestQuote={handleRequestQuote}
-                  onAddInquiry={handleAddInquiry}
-                  pageContent={getPageBySlug('promo')}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateRoute('promo')}
+                        className="text-left p-5 rounded-2xl bg-white hover:bg-emerald-50/40 border border-slate-200 hover:border-emerald-400 shadow-2xs transition group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-extrabold">Promo</span>
+                          <span className="text-emerald-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 group-hover:text-emerald-600">Form Permintaan Penawaran Harga</h3>
+                        <p className="text-xs text-slate-600 mt-1">Ajukan permintaan penawaran harga resmi (RFQ) dan jadwalkan survei teknis gratis bersama tim KGS.</p>
+                      </button>
 
-                {/* Harga / Paket Solusi B2B */}
-                <PricingSection
-                  onRequestQuote={handleRequestQuote}
-                  pageContent={getPageBySlug('harga')}
-                  pricingPlans={pricingPlans}
-                  companySettings={companySettings}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateRoute('klien')}
+                        className="text-left p-5 rounded-2xl bg-white hover:bg-indigo-50/40 border border-slate-200 hover:border-indigo-400 shadow-2xs transition group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-extrabold">Client / Pelanggan</span>
+                          <span className="text-indigo-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 group-hover:text-indigo-600">Daftar Pelanggan & Rekam Jejak</h3>
+                        <p className="text-xs text-slate-600 mt-1">Daftar instansi pemerintah, BUMN, rumah sakit, perhotelan, perkebunan, dan korporasi pelanggan KGS sejak 1997.</p>
+                      </button>
 
-                {/* 4. Client / Pelanggan & Portofolio */}
-                <div id="klien">
-                  <PortfolioSection
-                    projects={projects}
-                    onUpdateProjects={setProjects}
-                    clients={clients}
-                    onRequestQuote={handleRequestQuote}
-                    pageContent={getPageBySlug('klien') || getPageBySlug('portofolio')}
-                    isLiveEditMode={effectiveLiveEditMode}
-                    onOpenAdminSection={tab => {
-                      setAdminInitialTab(tab);
-                      setCurrentView('admin');
-                    }}
-                  />
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateRoute('kemitraan')}
+                        className="text-left p-5 rounded-2xl bg-white hover:bg-amber-50/40 border border-slate-200 hover:border-amber-400 shadow-2xs transition group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-extrabold">Kemitraan</span>
+                          <span className="text-amber-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 group-hover:text-amber-600">Kerjasama Kemitraan Reseller KGSNet</h3>
+                        <p className="text-xs text-slate-600 mt-1">KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia.</p>
+                      </button>
 
-                {/* 5. Kemitraan */}
-                <KemitraanSection
-                  partners={partners}
-                  certifications={certifications}
-                  onRequestQuote={handleRequestQuote}
-                  pageContent={getPageBySlug('kemitraan')}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateRoute('testimoni')}
+                        className="text-left p-5 rounded-2xl bg-white hover:bg-purple-50/40 border border-slate-200 hover:border-purple-400 shadow-2xs transition group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 text-xs font-extrabold">Testimoni</span>
+                          <span className="text-purple-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 group-hover:text-purple-600">Form & Ulasan Testimoni Pelanggan</h3>
+                        <p className="text-xs text-slate-600 mt-1">Berikan ulasan pengalaman Anda atas kualitas instalasi dan layanan purna jual tim teknis PT. KGS.</p>
+                      </button>
 
-                {/* 6. Testimoni */}
-                <TestimoniSection
-                  testimonials={testimonials}
-                  onAddTestimonial={handleAddTestimonial}
-                  onRequestQuote={handleRequestQuote}
-                  pageContent={getPageBySlug('testimoni')}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateRoute('kontak')}
+                        className="text-left p-5 rounded-2xl bg-white hover:bg-rose-50/40 border border-slate-200 hover:border-rose-400 shadow-2xs transition group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-extrabold">Hubungi Kami</span>
+                          <span className="text-rose-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 group-hover:text-rose-600">Alamat, Email & Nomor WhatsApp</h3>
+                        <p className="text-xs text-slate-600 mt-1">Informasi lengkap alamat kantor operasional, email resmi, telepon, dan link langsung ke WhatsApp CS.</p>
+                      </button>
+                    </div>
+                  </div>
+                </section>
 
-                {/* Artikel & Wawasan Edukatif */}
-                <ArticlesSection
-                  articles={articles}
-                  onRequestQuote={handleRequestQuote}
-                  pageContent={getPageBySlug('blog')}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                {/* CTA Bottom: KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia */}
+                <section className="py-16 bg-white border-t border-slate-200">
+                  <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                    <div className="bg-slate-50 border border-slate-200 rounded-3xl p-8 sm:p-12 shadow-xs">
+                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold uppercase tracking-wider mb-3">
+                        Peluang Kemitraan Reseller ISP Resmi APJII
+                      </span>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
+                        KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia
+                      </h2>
+                      <p className="text-sm text-slate-600 mt-3 max-w-2xl mx-auto">
+                        Hubungi kantor operasional kami untuk informasi kemitraan reseller layanan internet KGSNet, penjadwalan survei teknis, atau permintaan penawaran harga resmi.
+                      </p>
 
-                {/* 7. Hubungi Kami & Form Penawaran */}
-                <ContactSection
-                  services={services}
-                  prefilledService={prefilledService}
-                  onAddInquiry={handleAddInquiry}
-                  companySettings={companySettings}
-                  pageContent={getPageBySlug('kontak')}
-                  isLiveEditMode={effectiveLiveEditMode}
-                  onOpenAdminSection={tab => {
-                    setAdminInitialTab(tab);
-                    setCurrentView('admin');
-                  }}
-                />
+                      <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 text-left text-xs max-w-3xl mx-auto mb-8">
+                        <div className="bg-white p-4 rounded-xl border border-slate-200">
+                          <div className="text-xs font-bold text-slate-400 uppercase mb-1">Alamat Kantor</div>
+                          <div className="font-bold text-slate-900">
+                            {companySettings.addressPalembang || 'Jln. Mayor Ruslan No.175C Kel.9 Ilir Palembang 30113'}
+                          </div>
+                        </div>
+                        <div className="bg-white p-4 rounded-xl border border-slate-200">
+                          <div className="text-xs font-bold text-slate-400 uppercase mb-1">Telepon Kantor</div>
+                          <div className="font-bold text-slate-900">
+                            {companySettings.phonePalembang || '0711-316088'}
+                          </div>
+                        </div>
+                        <div className="bg-white p-4 rounded-xl border border-slate-200">
+                          <div className="text-xs font-bold text-slate-400 uppercase mb-1">WhatsApp &amp; Email Resmi</div>
+                          <div className="font-bold text-emerald-700">
+                            WA: {companySettings.whatsapp || '0811-782119'}
+                          </div>
+                          <div className="text-slate-600">
+                            {companySettings.email || 'info@creative.co.id'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap justify-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => handleNavigateRoute('kemitraan')}
+                          className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer"
+                        >
+                          Info Kemitraan Reseller KGSNet &rarr;
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleNavigateRoute('promo')}
+                          className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer"
+                        >
+                          Kirim Permintaan Penawaran
+                        </button>
+                        <a
+                          href={`https://wa.me/${(companySettings.whatsapp || '0811-782119').replace(/[^0-9]/g, '').replace(/^0/, '62')}?text=${encodeURIComponent('Halo Tim PT. KGS, saya ingin berkonsultasi mengenai kerjasama kemitraan reseller layanan internet KGSNet / kebutuhan layanan perusahaan.')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition"
+                        >
+                          Chat WhatsApp Sekarang
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </section>
               </>
             )}
           </main>
@@ -1285,6 +1341,9 @@ export default function App() {
               setCurrentView('admin');
             }}
           />
+
+          {/* Floating 💬 Hubungi CS KGS with KGS Support Pre-WhatsApp Options */}
+          <FloatingWhatsAppWidget companySettings={companySettings} />
 
           {/* Live Visual Website Editor Dock — ONLY rendered when Admin is authenticated */}
           {isAdminAuthenticated && (

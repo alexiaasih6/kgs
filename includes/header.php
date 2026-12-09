@@ -8,7 +8,10 @@ $tagline       = get_setting($pdo, 'tagline', 'System Integrator, Security Solut
 if ($tagline === 'Your Solution & Partner' || strcasecmp($tagline, 'System Integrator, Security Solution & Internet Service Provider') === 0) {
     $tagline = 'System Integrator, Security Solution & Internet Provider';
 }
-$company_name_color = sanitize_hex_color(get_setting($pdo, 'company_name_color', '#0f172a'), '#0f172a');
+$company_name_color = sanitize_hex_color(get_setting($pdo, 'company_name_color', '#2563eb'), '#2563eb');
+if (in_array(strtolower($company_name_color), ['#0f172a', '#1e293b', '#000000'], true)) {
+    $company_name_color = '#2563eb';
+}
 $tagline_color      = sanitize_hex_color(get_setting($pdo, 'tagline_color', '#2563eb'), '#2563eb');
 $phone_hunting = get_setting($pdo, 'phone_palembang', get_setting($pdo, 'phone_hunting', '0711-316088'));
 $phone_hunting = trim(str_ireplace('(Hunting)', '', $phone_hunting));

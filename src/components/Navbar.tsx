@@ -157,13 +157,12 @@ export const KgsBrandLogo: React.FC<{
       ? 'System Integrator, Security Solution & Internet Provider'
       : rawSubtitle;
 
-  const rawTitleColor = (companySettings.companyNameColor || '#0f172a').trim();
-  const isDefaultDarkTitleColor =
+  const rawTitleColor = (companySettings.companyNameColor || '#2563eb').trim();
+  const isLegacyDarkTitleColor =
     rawTitleColor.toLowerCase() === '#0f172a' ||
     rawTitleColor.toLowerCase() === '#1e293b' ||
     rawTitleColor.toLowerCase() === '#000000';
-  const effectiveTitleColor =
-    isDarkNavbar && isDefaultDarkTitleColor ? '#ffffff' : rawTitleColor;
+  const effectiveTitleColor = isLegacyDarkTitleColor ? '#2563eb' : rawTitleColor;
 
   const rawSloganColor = (companySettings.sloganColor || themeConfig.primaryColor || '#2563eb').trim();
   const isDefaultSloganColor =

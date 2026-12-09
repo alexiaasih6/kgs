@@ -407,7 +407,7 @@ export const Footer: React.FC<FooterProps> = ({
                       companySettings.companyNameColor.toLowerCase() !== '#1e293b' &&
                       companySettings.companyNameColor.toLowerCase() !== '#000000'
                         ? companySettings.companyNameColor
-                        : '#ffffff'
+                        : '#2563eb'
                   }}
                   className="font-extrabold text-[13.5px] sm:text-base md:text-lg block tracking-tight leading-none whitespace-nowrap"
                 >

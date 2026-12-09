@@ -1274,7 +1274,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* Tab 2: Services CRUD */}
           {activeTab === 'services' && (
-            <AdminServices services={services} onUpdateServices={onUpdateServices} />
+            <AdminServices services={services} categories={categories} onUpdateServices={onUpdateServices} />
           )}
 
           {/* Tab 3: Categories CRUD */}

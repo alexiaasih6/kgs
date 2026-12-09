@@ -5,6 +5,9 @@ require_once __DIR__ . '/config/database.php';
 if (function_exists('ensure_clients_table')) {
     ensure_clients_table($pdo);
 }
+if (function_exists('ensure_client_images_table')) {
+    ensure_client_images_table($pdo);
+}
 
 $klien_page = get_page_by_slug($pdo, 'klien');
 $page_title = (!empty($klien_page['meta_title']) ? $klien_page['meta_title'] : ($klien_page['title'] ?: 'Klien & Sektor Industri Mitra')) . ' - PT. Kreatif Global Solusindo';
@@ -116,7 +119,23 @@ require_once __DIR__ . '/includes/header.php';
             <!-- Grid Kartu Klien Profesional -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" id="clientCardsGrid">
                 <?php foreach ($clients_db as $cl):
-                    $cl_img = trim((string)($cl['image_url'] ?? ($cl['logo_url'] ?? '')));
+                    $cl_fallback = trim((string)($cl['image_url'] ?? ($cl['logo_url'] ?? '')));
+                    $cl_images = function_exists('get_client_images')
+                        ? get_client_images($pdo, (int)$cl['id'], $cl_fallback, (string)$cl['name'])
+                        : ($cl_fallback !== '' ? [['image_path' => $cl_fallback, 'caption' => $cl['name']]] : []);
+                    $cl_gallery_js = [];
+                    foreach ($cl_images as $gi => $im) {
+                        $r_src = resolve_image_src((string)($im['image_path'] ?? ''), false);
+                        if ($r_src !== '') {
+                            $cl_gallery_js[] = [
+                                'src' => $r_src,
+                                'caption' => (string)($im['caption'] ?: ($cl['name'] . ' — Dokumentasi ' . ($gi + 1))),
+                            ];
+                        }
+                    }
+                    $cl_img = !empty($cl_gallery_js) ? $cl_gallery_js[0]['src'] : '';
+                    $cl_img_count = count($cl_gallery_js);
+                    $cl_gallery_json = htmlspecialchars((string)json_encode($cl_gallery_js, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
                     $cl_web = trim((string)($cl['website_url'] ?? ''));
                     $cl_cat = trim((string)($cl['category'] ?: 'Korporasi & Instansi'));
                     $cl_sol = trim((string)($cl['service_category'] ?: 'Infrastruktur IT & Telekomunikasi'));
@@ -130,38 +149,60 @@ require_once __DIR__ . '/includes/header.php';
                      data-client-search="<?= e(strtolower($cl['name'] . ' ' . $cl_cat . ' ' . $cl_sol . ' ' . $cl_loc)) ?>">
 
                     <?php if ($cl_img !== ''): ?>
-                        <div class="relative h-44 w-full bg-slate-100 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden">
-                            <img src="<?= e($cl_img) ?>" alt="<?= e($cl['name']) ?>" class="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300">
+                        <div onclick="window.openKgsClientGallery(this, 0)" data-client-name="<?= e($cl['name']) ?>" data-client-gallery="<?= $cl_gallery_json ?>" class="relative h-44 w-full bg-slate-100 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden cursor-zoom-in">
+                            <img src="<?= e($cl_img) ?>" alt="<?= e($cl['name']) ?>" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1000';}" class="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300">
                             <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-emerald-500/95 text-slate-950 font-extrabold text-[10px] shadow-xs">
                                 ✓ Mitra Terverifikasi
                             </span>
+                            <?php if ($cl_img_count > 1): ?>
+                                <span class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/85 text-white text-[10px] font-bold">
+                                    🖼️ <?= $cl_img_count ?> Foto
+                                </span>
+                            <?php endif; ?>
                         </div>
                     <?php endif; ?>
 
                     <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
-                        <div class="flex items-start gap-3.5">
-                            <?php if ($cl_img === ''): ?>
-                                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-slate-900 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
-                                    <?= e($monogram) ?>
-                                </div>
-                            <?php endif; ?>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-2 mb-1">
-                                    <span class="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[11px] truncate" data-live-record="clients:<?= (int)$cl['id'] ?>:category">
-                                        <?= e($cl_cat) ?>
-                                    </span>
-                                    <?php if ($cl_img === ''): ?>
-                                        <span class="text-[11px] font-bold text-emerald-600 shrink-0">✓ Terverifikasi</span>
-                                    <?php endif; ?>
-                                </div>
-                                <h3 class="text-base font-extrabold text-slate-900 leading-snug group-hover:text-blue-600 transition-colors" data-live-record="clients:<?= (int)$cl['id'] ?>:name">
-                                    <?= e($cl['name']) ?>
-                                </h3>
-                                <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
-                                    <span>📍</span>
-                                    <span data-live-record="clients:<?= (int)$cl['id'] ?>:location"><?= e($cl_loc) ?></span>
+                        <div class="space-y-3">
+                            <div class="flex items-start gap-3.5">
+                                <?php if ($cl_img === ''): ?>
+                                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-slate-900 text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
+                                        <?= e($monogram) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-2 mb-1">
+                                        <span class="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[11px] truncate" data-live-record="clients:<?= (int)$cl['id'] ?>:category">
+                                            <?= e($cl_cat) ?>
+                                        </span>
+                                        <?php if ($cl_img === ''): ?>
+                                            <span class="text-[11px] font-bold text-emerald-600 shrink-0">✓ Terverifikasi</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <h3 class="text-base font-extrabold text-slate-900 leading-snug group-hover:text-blue-600 transition-colors" data-live-record="clients:<?= (int)$cl['id'] ?>:name">
+                                        <?= e($cl['name']) ?>
+                                    </h3>
+                                    <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
+                                        <span>📍</span>
+                                        <span data-live-record="clients:<?= (int)$cl['id'] ?>:location"><?= e($cl_loc) ?></span>
+                                    </div>
                                 </div>
                             </div>
+
+                            <?php if ($cl_img_count > 1): ?>
+                                <div class="flex items-center gap-1.5 pt-1">
+                                    <?php foreach (array_slice($cl_gallery_js, 0, 4) as $g_idx => $g_item): ?>
+                                        <button type="button" onclick="window.openKgsClientGallery(this, <?= $g_idx ?>)" data-client-name="<?= e($cl['name']) ?>" data-client-gallery="<?= $cl_gallery_json ?>" title="<?= e($g_item['caption']) ?>" class="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 hover:border-blue-500 bg-slate-50 shrink-0 cursor-pointer">
+                                            <img src="<?= e($g_item['src']) ?>" alt="<?= e($g_item['caption']) ?>" loading="lazy" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w400';}" class="w-full h-full object-cover">
+                                        </button>
+                                    <?php endforeach; ?>
+                                    <?php if ($cl_img_count > 4): ?>
+                                        <button type="button" onclick="window.openKgsClientGallery(this, 4)" data-client-name="<?= e($cl['name']) ?>" data-client-gallery="<?= $cl_gallery_json ?>" class="h-10 px-2 rounded-lg bg-slate-100 hover:bg-blue-50 border border-slate-200 text-[10px] font-bold text-blue-600 cursor-pointer">
+                                            +<?= $cl_img_count - 4 ?>
+                                        </button>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
@@ -169,11 +210,18 @@ require_once __DIR__ . '/includes/header.php';
                                 <span class="text-[10px] uppercase tracking-wider font-bold text-slate-400 block">Implementasi Solusi KGS</span>
                                 <span class="font-bold text-slate-800 truncate block" data-live-record="clients:<?= (int)$cl['id'] ?>:service_category"><?= e($cl_sol) ?></span>
                             </div>
-                            <?php if ($cl_web !== ''): ?>
-                                <a href="<?= e(sanitize_nav_url($cl_web)) ?>" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-600 font-bold text-[11px] shrink-0 transition">
-                                    Detail &nearr;
-                                </a>
-                            <?php endif; ?>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <?php if ($cl_img_count > 0): ?>
+                                    <button type="button" onclick="window.openKgsClientGallery(this, 0)" data-client-name="<?= e($cl['name']) ?>" data-client-gallery="<?= $cl_gallery_json ?>" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] cursor-pointer transition">
+                                        Galeri (<?= $cl_img_count ?>)
+                                    </button>
+                                <?php endif; ?>
+                                <?php if ($cl_web !== ''): ?>
+                                    <a href="<?= e(sanitize_nav_url($cl_web)) ?>" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-600 font-bold text-[11px] transition">
+                                        Detail &nearr;
+                                    </a>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -223,6 +271,30 @@ require_once __DIR__ . '/includes/header.php';
     </div>
 </section>
 
+<!-- Lightbox Galeri Multi-Foto Klien -->
+<div id="kgsClientGalleryModal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-md flex-col justify-between p-4 sm:p-6 select-none" onclick="if(event.target===this) window.closeKgsClientGallery()">
+    <div class="flex items-center justify-between gap-4 text-white max-w-5xl w-full mx-auto">
+        <div class="flex items-center gap-3">
+            <span id="kgsClientGalCounter" class="px-3 py-1 rounded-full bg-blue-600 text-xs font-extrabold">1 / 1</span>
+            <span id="kgsClientGalTitle" class="text-sm font-bold text-slate-100 truncate">Galeri Klien</span>
+        </div>
+        <button type="button" onclick="window.closeKgsClientGallery()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-red-600 text-white text-xs font-bold border border-slate-700 cursor-pointer">
+            ✕ Tutup
+        </button>
+    </div>
+
+    <div class="relative flex-1 flex items-center justify-center my-4 max-w-5xl w-full mx-auto">
+        <button type="button" id="kgsClientGalPrev" onclick="window.stepKgsClientGallery(-1)" class="absolute left-2 z-10 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white border border-white/20 flex items-center justify-center cursor-pointer">❮</button>
+        <img id="kgsClientGalImg" src="" alt="" onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1600';}" class="max-h-[70vh] max-w-full object-contain rounded-xl shadow-2xl">
+        <button type="button" id="kgsClientGalNext" onclick="window.stepKgsClientGallery(1)" class="absolute right-2 z-10 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-blue-600 text-white border border-white/20 flex items-center justify-center cursor-pointer">❯</button>
+    </div>
+
+    <div class="max-w-3xl w-full mx-auto text-center space-y-3">
+        <p id="kgsClientGalCaption" class="text-sm font-semibold text-slate-200"></p>
+        <div id="kgsClientGalThumbs" class="flex items-center justify-center gap-2 overflow-x-auto pb-1"></div>
+    </div>
+</div>
+
 <script>
 (function() {
     var searchInp = document.getElementById('clientSearchInput');
@@ -266,6 +338,81 @@ require_once __DIR__ . '/includes/header.php';
             });
             filterClients();
         });
+    });
+
+    // Client Gallery Lightbox
+    var currentGallery = [];
+    var currentGalIdx = 0;
+    var modal = document.getElementById('kgsClientGalleryModal');
+
+    function renderClientGallery() {
+        if (!currentGallery.length) return;
+        if (currentGalIdx < 0) currentGalIdx = currentGallery.length - 1;
+        if (currentGalIdx >= currentGallery.length) currentGalIdx = 0;
+        var item = currentGallery[currentGalIdx];
+        document.getElementById('kgsClientGalCounter').textContent = (currentGalIdx + 1) + ' / ' + currentGallery.length;
+        var imgEl = document.getElementById('kgsClientGalImg');
+        imgEl.src = item.src;
+        imgEl.alt = item.caption || '';
+        document.getElementById('kgsClientGalCaption').textContent = item.caption || '';
+        document.getElementById('kgsClientGalPrev').classList.toggle('hidden', currentGallery.length <= 1);
+        document.getElementById('kgsClientGalNext').classList.toggle('hidden', currentGallery.length <= 1);
+
+        var thumbsEl = document.getElementById('kgsClientGalThumbs');
+        thumbsEl.innerHTML = '';
+        if (currentGallery.length > 1) {
+            currentGallery.forEach(function(im, idx) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'w-14 h-10 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ' + (idx === currentGalIdx ? 'border-blue-500 opacity-100' : 'border-slate-700 opacity-60 hover:opacity-100');
+                var ti = document.createElement('img');
+                ti.src = im.src;
+                ti.className = 'w-full h-full object-cover';
+                ti.onerror = function() {
+                    if (this.src.indexOf('googleusercontent.com/d/') !== -1) {
+                        var id = this.src.split('/d/')[1].split('=')[0];
+                        this.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w400';
+                    }
+                };
+                b.appendChild(ti);
+                b.onclick = function() {
+                    currentGalIdx = idx;
+                    renderClientGallery();
+                };
+                thumbsEl.appendChild(b);
+            });
+        }
+    }
+
+    window.openKgsClientGallery = function(triggerEl, startIdx) {
+        try {
+            var raw = triggerEl.getAttribute('data-client-gallery') || '[]';
+            currentGallery = JSON.parse(raw);
+            if (!currentGallery.length) return;
+            document.getElementById('kgsClientGalTitle').textContent = triggerEl.getAttribute('data-client-name') || 'Galeri Klien';
+            currentGalIdx = startIdx || 0;
+            renderClientGallery();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        } catch (e) {}
+    };
+
+    window.stepKgsClientGallery = function(delta) {
+        currentGalIdx += delta;
+        renderClientGallery();
+    };
+
+    window.closeKgsClientGallery = function() {
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    };
+
+    document.addEventListener('keydown', function(e) {
+        if (!modal || modal.classList.contains('hidden')) return;
+        if (e.key === 'Escape') window.closeKgsClientGallery();
+        if (e.key === 'ArrowLeft') window.stepKgsClientGallery(-1);
+        if (e.key === 'ArrowRight') window.stepKgsClientGallery(1);
     });
 })();
 </script>

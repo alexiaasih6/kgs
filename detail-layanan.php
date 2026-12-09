@@ -187,10 +187,56 @@ require_once __DIR__ . '/includes/header.php';
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-10">
             <div class="lg:col-span-8 space-y-6">
-                <?php $service_img = !empty($service['main_image']) ? $service['main_image'] : ($service['image_url'] ?? ''); ?>
-                <?php if (!empty($service_img)): ?>
-                    <div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm aspect-16/9 bg-slate-950">
-                        <img src="<?= e($service_img) ?>" alt="<?= e($service['name']) ?>" width="1280" height="720" loading="eager" decoding="async" data-live-img="service_image:<?= (int)$service['id'] ?>" class="w-full h-full object-cover">
+                <?php
+                $service_img_raw = !empty($service['main_image']) ? (string)$service['main_image'] : (string)($service['image_url'] ?? '');
+                $service_photos = function_exists('get_service_images')
+                    ? get_service_images($pdo, (int)($service['id'] ?? 0), $service_img_raw, (string)$service['name'])
+                    : [];
+                $primary_src = !empty($service_photos[0]['image_path'])
+                    ? resolve_image_src((string)$service_photos[0]['image_path'], false)
+                    : resolve_image_src($service_img_raw, false);
+                ?>
+                <?php if (!empty($primary_src)): ?>
+                    <div class="space-y-3">
+                        <div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm aspect-16/9 bg-slate-950 relative">
+                            <img id="kgsDetailServiceMainImg"
+                                 src="<?= e($primary_src) ?>"
+                                 alt="<?= e($service['name']) ?>"
+                                 width="1280" height="720" loading="eager" decoding="async"
+                                 onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w1600';}"
+                                 data-live-img="service_image:<?= (int)$service['id'] ?>"
+                                 class="w-full h-full object-cover transition-all duration-300">
+                            <div id="kgsDetailServiceMainCaption" class="absolute bottom-3 left-3 right-3 px-3.5 py-2 rounded-xl bg-slate-950/75 backdrop-blur-xs text-white text-xs font-semibold">
+                                <?= e($service_photos[0]['caption'] ?? $service['name']) ?>
+                            </div>
+                        </div>
+
+                        <?php if (count($service_photos) > 1): ?>
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="font-extrabold text-slate-800">📸 Galeri Dokumentasi &amp; Foto Layanan (<?= count($service_photos) ?> Foto)</span>
+                                    <span class="text-[11px] text-slate-500">Klik foto untuk memperbesar tampilan</span>
+                                </div>
+                                <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                                    <?php foreach ($service_photos as $p_idx => $p_row):
+                                        $thumb_src = resolve_image_src((string)$p_row['image_path'], false);
+                                        $thumb_cap = (string)($p_row['caption'] ?? $service['name']);
+                                    ?>
+                                        <button type="button"
+                                                onclick="var m=document.getElementById('kgsDetailServiceMainImg');var c=document.getElementById('kgsDetailServiceMainCaption');if(m)m.src=this.getAttribute('data-full');if(c)c.textContent=this.getAttribute('data-cap');"
+                                                data-full="<?= e($thumb_src) ?>"
+                                                data-cap="<?= e($thumb_cap) ?>"
+                                                class="group relative aspect-16/9 rounded-xl overflow-hidden border-2 border-slate-200 hover:border-blue-600 focus:border-blue-600 bg-slate-900 cursor-pointer transition">
+                                            <img src="<?= e($thumb_src) ?>"
+                                                 alt="<?= e($thumb_cap) ?>"
+                                                 loading="lazy"
+                                                 onerror="if(this.src.indexOf('googleusercontent.com/d/')!==-1){var id=this.src.split('/d/')[1].split('=')[0];this.src='https://drive.google.com/thumbnail?id='+id+'&sz=w800';}"
+                                                 class="w-full h-full object-cover group-hover:scale-105 transition-transform">
+                                        </button>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
 

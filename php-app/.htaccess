@@ -126,3 +126,25 @@ ErrorDocument 404 404.php
     </FilesMatch>
 </IfModule>
 
+# ==========================================================
+# Kapasitas Multi-Upload Gambar & Batas Ukuran POST PHP
+# Mencegah $_POST & csrf_token terhapus saat upload banyak gambar sekaligus
+# ==========================================================
+<IfModule mod_php.c>
+    php_value upload_max_filesize 64M
+    php_value post_max_size 128M
+    php_value max_file_uploads 100
+    php_value max_execution_time 300
+    php_value max_input_time 300
+    php_value memory_limit 256M
+</IfModule>
+<IfModule mod_php8.c>
+    php_value upload_max_filesize 64M
+    php_value post_max_size 128M
+    php_value max_file_uploads 100
+    php_value max_execution_time 300
+    php_value max_input_time 300
+    php_value memory_limit 256M
+</IfModule>
+
+

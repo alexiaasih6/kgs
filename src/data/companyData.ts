@@ -23,6 +23,7 @@ export interface ServiceItem {
   isPublished: boolean;
   order: number;
   imageUrl?: string;
+  images?: PortfolioImageItem[];
 }
 
 export interface ClientItem {
@@ -36,6 +37,7 @@ export interface ClientItem {
   logoUrl?: string;
   websiteUrl?: string;
   description?: string;
+  images?: PortfolioImageItem[];
 }
 
 export interface PortfolioImageItem {
@@ -161,6 +163,7 @@ export interface ArticleItem {
   imageUrl?: string;
   labels?: string[];
   readTime?: string;
+  images?: PortfolioImageItem[];
 }
 
 export interface StaticPageItem {
@@ -488,7 +491,7 @@ export const ISP_SEGMENTS_DATA: IspSegmentGroup[] = [
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   legalName: COMPANY_INFO.legalName,
   slogan: COMPANY_INFO.slogan,
-  companyNameColor: '#0f172a',
+  companyNameColor: '#2563eb',
   sloganColor: '#2563eb',
   logoBgColor: '#2563eb',
   logoTextColor: '#ffffff',

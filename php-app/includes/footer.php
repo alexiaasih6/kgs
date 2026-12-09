@@ -77,9 +77,9 @@ if (trim($copyright_full) === 'All Rights Reserved.') {
                 <?php
                 $f_logo_bg    = sanitize_hex_color(get_setting($pdo, 'logo_bg_color', '#2563eb'), '#2563eb');
                 $f_logo_text  = sanitize_hex_color(get_setting($pdo, 'logo_text_color', '#ffffff'), '#ffffff');
-                $f_cname_col  = sanitize_hex_color(get_setting($pdo, 'company_name_color', '#ffffff'), '#ffffff');
-                if (strtolower($f_cname_col) === '#0f172a') {
-                    $f_cname_col = '#ffffff';
+                $f_cname_col  = sanitize_hex_color(get_setting($pdo, 'company_name_color', '#2563eb'), '#2563eb');
+                if (in_array(strtolower($f_cname_col), ['#0f172a', '#1e293b', '#000000', '#ffffff'], true)) {
+                    $f_cname_col = '#2563eb';
                 }
                 $f_tagline_col = sanitize_hex_color(get_setting($pdo, 'tagline_color', '#60a5fa'), '#60a5fa');
                 if (strtolower($f_tagline_col) === '#2563eb') {
@@ -459,13 +459,82 @@ if (trim($copyright_full) === 'All Rights Reserved.') {
     </div>
 </footer>
 
-<!-- Floating WhatsApp Button -->
+<!-- Floating WhatsApp Widget (Pilihan Layanan Sebelum Direct ke WhatsApp) -->
 <?php $wa_num = format_wa_number(get_setting($pdo, 'whatsapp', '0811-782119')); ?>
-<a href="https://wa.me/<?= e($wa_num) ?>?text=<?= rawurlencode('Halo Tim PT. Kreatif Global Solusindo (KGS), saya ingin berkonsultasi mengenai layanan teknologi / KGSNet.') ?>"
-   target="_blank" rel="noopener noreferrer"
-   class="fixed bottom-5 right-5 z-40 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 rounded-full shadow-xl flex items-center gap-2 text-xs font-bold transition transform hover:scale-105">
-    <span>💬 Hubungi CS KGS</span>
-</a>
+<div class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div id="kgs-wa-support-popup" class="hidden mb-3 w-[340px] sm:w-[370px] max-w-[calc(100vw-2.5rem)] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+        <!-- Header KGS Support -->
+        <div class="bg-gradient-to-r from-emerald-600 to-teal-600 text-white px-5 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="relative shrink-0">
+                    <div class="w-11 h-11 rounded-full bg-white/15 border border-white/30 flex items-center justify-center font-black text-sm tracking-tight text-white">KGS</div>
+                    <span class="w-3 h-3 rounded-full bg-emerald-300 ring-2 ring-emerald-700 absolute bottom-0 right-0"></span>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="font-extrabold text-base leading-tight text-white truncate">KGS Support</h3>
+                    <p class="text-[11px] text-emerald-50/90 leading-snug mt-0.5">Biasanya membalas dalam beberapa menit</p>
+                </div>
+            </div>
+            <button type="button" onclick="document.getElementById('kgs-wa-support-popup').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer shrink-0" aria-label="Tutup">✕</button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-950/60 space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl rounded-tl-sm p-3.5 shadow-xs border border-slate-200/80 dark:border-slate-800">
+                <div class="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 mb-1">KGS Support</div>
+                <p class="text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                    Halo! Selamat datang di <strong>Creative.co.id</strong>. Ada yang bisa kami bantu hari ini?
+                </p>
+            </div>
+
+            <div class="space-y-2">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">Pilih layanan:</div>
+
+                <a href="https://wa.me/<?= e($wa_num) ?>?text=<?= rawurlencode('Halo KGS Support (Creative.co.id), saya ingin menanyakan Pertanyaan Umum mengenai produk dan layanan PT. Kreatif Global Solusindo.') ?>" target="_blank" rel="noopener noreferrer" class="w-full p-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-emerald-50/60 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500 transition flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Pertanyaan Umum</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Tanyakan apa saja</div>
+                    </div>
+                    <span class="text-slate-400 font-bold">&rsaquo;</span>
+                </a>
+
+                <a href="https://wa.me/<?= e($wa_num) ?>?text=<?= rawurlencode('Halo KGS Support (Creative.co.id), saya ingin menanyakan Informasi Kemitraan / kerjasama reseller layanan internet KGSNet.') ?>" target="_blank" rel="noopener noreferrer" class="w-full p-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-emerald-50/60 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500 transition flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Informasi Kemitraan</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Tanyakan apa saja</div>
+                    </div>
+                    <span class="text-slate-400 font-bold">&rsaquo;</span>
+                </a>
+
+                <a href="https://wa.me/<?= e($wa_num) ?>?text=<?= rawurlencode('Halo KGS Support (Creative.co.id), saya ingin melakukan Pendaftaran Baru / pasang internet baru KGSNet.') ?>" target="_blank" rel="noopener noreferrer" class="w-full p-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-emerald-50/60 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500 transition flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Pendaftaran Baru</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Pasang internet baru</div>
+                    </div>
+                    <span class="text-slate-400 font-bold">&rsaquo;</span>
+                </a>
+
+                <a href="https://wa.me/<?= e($wa_num) ?>?text=<?= rawurlencode('Halo KGS Support (Creative.co.id), saya ingin menyampaikan Laporan Gangguan / kendala layanan.') ?>" target="_blank" rel="noopener noreferrer" class="w-full p-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-emerald-50/60 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500 transition flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Laporan Gangguan</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Laporkan kendala</div>
+                    </div>
+                    <span class="text-slate-400 font-bold">&rsaquo;</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-4 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 text-center">
+            <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Powered by <strong class="text-slate-700 dark:text-slate-200">KGS</strong> · Semua pesan dikirim via WhatsApp</span>
+        </div>
+    </div>
+
+    <button type="button" onclick="document.getElementById('kgs-wa-support-popup').classList.toggle('hidden')"
+       class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 rounded-full shadow-xl flex items-center gap-2 text-xs sm:text-sm font-extrabold transition transform hover:scale-105 cursor-pointer">
+        <span>💬 Hubungi CS KGS</span>
+    </button>
+</div>
 
 <?php if (is_admin_logged_in()): 
     require_once __DIR__ . '/csrf.php';

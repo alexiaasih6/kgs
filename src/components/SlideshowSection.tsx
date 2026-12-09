@@ -21,6 +21,11 @@ import {
   Images
 } from 'lucide-react';
 
+import {
+  normalizeUniversalImageUrl,
+  handleUniversalImgError
+} from './admin/MediaLibraryPickerModal';
+
 interface SlideshowSectionProps {
   categories: SlideshowCategoryItem[];
   pageData?: StaticPageItem;
@@ -55,6 +60,7 @@ export const SmartLandscapeImage: React.FC<SmartLandscapeImageProps> = ({
   imgClassName = ''
 }) => {
   const [isPortraitDetected, setIsPortraitDetected] = useState(false);
+  const resolvedSrc = normalizeUniversalImageUrl(src);
 
   useEffect(() => {
     setIsPortraitDetected(false);
@@ -81,11 +87,12 @@ export const SmartLandscapeImage: React.FC<SmartLandscapeImageProps> = ({
       {/* Background Blur Layer khusus untuk Gambar Portrait agar sisi kiri/kanan terisi rapi */}
       {usePortraitBlur && (
         <img
-          src={src}
+          src={resolvedSrc}
           alt=""
           aria-hidden="true"
           decoding="async"
           loading={priority ? 'eager' : 'lazy'}
+          onError={e => handleUniversalImgError(e, src)}
           className="hero-slide-bg absolute -inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)] object-cover blur-md scale-110 opacity-75 pointer-events-none select-none"
           style={{ objectPosition }}
         />
@@ -93,7 +100,7 @@ export const SmartLandscapeImage: React.FC<SmartLandscapeImageProps> = ({
 
       {/* Gambar Utama dengan tinggi 16:9 stabil */}
       <img
-        src={src}
+        src={resolvedSrc}
         alt={alt}
         width={1280}
         height={720}
@@ -101,6 +108,7 @@ export const SmartLandscapeImage: React.FC<SmartLandscapeImageProps> = ({
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         onLoad={handleImageLoad}
+        onError={e => handleUniversalImgError(e, src)}
         className={`hero-slide-image relative z-10 w-full h-full block transition-transform duration-500 ${
           usePortraitBlur ? 'object-contain object-center' : 'object-cover'
         } ${imgClassName}`}

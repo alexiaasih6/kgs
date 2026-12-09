@@ -310,435 +310,198 @@ require_once __DIR__ . '/includes/header.php';
     </div>
 </section>
 
-<!-- Profile, VISI, BUDAYA & KOMITMEN Section -->
-<section class="py-16 bg-white border-b border-slate-200">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+<?php
+$home_timelines = function_exists('get_company_timelines') ? get_company_timelines($pdo) : [];
+$home_certifications = function_exists('get_company_certifications') ? get_company_certifications($pdo) : [];
+$home_partners = function_exists('get_company_partners') ? get_company_partners($pdo) : [];
+$cta_bottom_raw = trim((string)get_setting($pdo, 'cta_bottom_title', 'KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia'));
+if ($cta_bottom_raw === '' || stripos($cta_bottom_raw, 'Siap Meningkatkan Infrastruktur') !== false) {
+    $cta_bottom_raw = 'KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia';
+}
+?>
+<!-- Beranda: Profile KGS Secara Umum, Sejarah, Visi & Misi, Budaya, Komitmen, Pengalaman & Dedikasi -->
+<section id="profil-kgs" class="py-16 bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+        <!-- Header & Profile Umum + Sejarah & Pengalaman -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div class="lg:col-span-5 space-y-3">
-                <span class="text-blue-600 font-bold text-xs uppercase tracking-widest">Tentang Perusahaan</span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Profile</h2>
-                <p class="text-sm text-slate-600 leading-relaxed" data-live-setting="company_profile">
-                    <?= e(get_setting($pdo, 'company_profile', 'Creative Com, dengan badan usaha CV. Creative berkantor di Palembang berdiri sejak tahun 1997. Selanjutnya di 2013 ini ditingkatkan menjadi PT. Kreatif Global Solusindo. Dengan didukung team teknisi yang terlatih dan berpengalaman, melayani berbagai kebutuhan masyarakat, baik perseorangan maupun kebutuhan kantor.')) ?>
-                </p>
-                <div class="pt-2">
-                    <a href="tentang.php" class="inline-flex items-center gap-2 text-xs font-bold text-blue-600 hover:text-blue-800">
-                        Selengkapnya tentang Profile Perusahaan &rarr;
-                    </a>
+            <div class="lg:col-span-6 space-y-4">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-extrabold uppercase tracking-wider">
+                    <span>Profile Perusahaan • Sejak 1997</span>
+                </div>
+                <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+                    PT. Kreatif Global Solusindo (KGS)
+                </h2>
+                <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <span class="px-2.5 py-0.5 bg-blue-100 text-blue-800 font-extrabold text-[11px] rounded uppercase tracking-wider">Profile Umum &amp; Sejarah</span>
+                    <p class="text-sm sm:text-base text-slate-700 leading-relaxed font-medium" data-live-setting="company_profile">
+                        <?= e(get_setting($pdo, 'company_profile', 'Creative Com, dengan badan usaha CV. Creative berkantor di Palembang berdiri sejak tahun 1997. Selanjutnya di 2013 ini ditingkatkan menjadi PT. Kreatif Global Solusindo. Dengan didukung team teknisi yang terlatih dan berpengalaman, melayani berbagai kebutuhan masyarakat, baik perseorangan maupun kebutuhan kantor.')) ?>
+                    </p>
+                </div>
+
+                <!-- Pengalaman & Dedikasi -->
+                <div class="p-6 rounded-2xl bg-slate-900 text-white border border-slate-800 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 font-extrabold text-[11px] rounded uppercase tracking-wider">Pengalaman &amp; Dedikasi (1997 – Sekarang)</span>
+                        <span class="text-xs font-bold text-blue-300">Lintas Provinsi di Indonesia</span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                        Sejak 1997, banyak pekerjaan yang telah dilakukan, baik terhadap konsumen perorangan, badan usaha, instansi pemerintah maupun BUMN. Ruang layanan tidak terbatas di Kota Palembang, melainkan mencakup seluruh kabupaten/kota di Provinsi Sumatera Selatan hingga ke provinsi lain seperti Bangka Belitung, Jambi, Riau, Sumatera Barat, Sumatera Utara, Lampung, Bengkulu, Kalimantan Barat, Kalimantan Timur, Bekasi, dan Jakarta.
+                    </p>
+                    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        Pola hubungan yang sehat dikembangkan baik secara internal maupun eksternal. Pesaing dianggap sebagai mitra atau partner, dan klien atau konsumen ditempatkan sebagai <strong>Stakeholders</strong> utama. Dedikasi penuh tim teknisi kami memastikan setiap infrastruktur berjalan andal, aman, dan berkelanjutan.
+                    </p>
                 </div>
             </div>
 
-            <div class="lg:col-span-7 grid grid-cols-1 gap-4">
-                <!-- VISI -->
-                <div class="bg-slate-50 rounded-2xl p-6 border border-slate-200">
-                    <span class="px-2.5 py-0.5 bg-blue-100 text-blue-800 font-extrabold text-[11px] rounded uppercase tracking-wider">VISI</span>
-                    <p class="text-xs sm:text-sm text-slate-700 leading-relaxed mt-2.5" data-live-setting="vision">
+            <!-- Visi & Misi, Budaya, Komitmen -->
+            <div class="lg:col-span-6 grid grid-cols-1 gap-4">
+                <!-- VISI & MISI -->
+                <div class="bg-slate-50 rounded-2xl p-6 border border-slate-200 space-y-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-0.5 bg-blue-100 text-blue-800 font-extrabold text-[11px] rounded uppercase tracking-wider">VISI &amp; MISI</span>
+                        <span class="text-xs font-bold text-slate-500">Arah &amp; Tujuan Perusahaan</span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-700 leading-relaxed" data-live-setting="vision">
                         <?= e(get_setting($pdo, 'vision', 'Menjadi perusahaan yang terdepan dan terpecaya serta mampu memberikan layanan yang baik dan berkualitas tinggi serta terjangkau oleh pasar, baik lokal maupun regional. Mampu memberikan solusi yang tepat kepada konsumen sesuai dengan kebutuhan konsumen. Misi kami membangun, mengembangkan dan meningkatkan kemandirian melalui semangat kewirausahaan yang tinggi baik secara internal maupun eksternal sehingga memberikan dampak yang positif bagi kemajuan perekonomian masyarakat umumnya dan kepada anggota team Creative pada khususnya.')) ?>
                     </p>
                 </div>
 
-                <!-- BUDAYA & KOMITMEN -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="bg-slate-50 rounded-2xl p-6 border border-slate-200">
-                        <span class="px-2.5 py-0.5 bg-indigo-100 text-indigo-800 font-extrabold text-[11px] rounded uppercase tracking-wider">BUDAYA</span>
-                        <p class="text-xs text-slate-700 leading-relaxed mt-2.5" data-live-setting="culture">
-                            <?= e(get_setting($pdo, 'culture', 'Mengembangkan budaya kerja yang mandiri, kreatif, dan profesional serta didukung pola hubungan kerja yang positif atas azas kekeluargaan. Menganut model organisasi fungsional, setiap orang adalah bagian dari Tim yang menjalankan tugasnya berdasarkan deskripsi fungsi. Tidak tergantung perintah dan hirarki, setiap orang bebas berinisiatif. Lingkungan mendukung setiap orang mencapai prestasi terbaik. Tim memberikan dorongan, stimulasi dan motivasi dalam orientasi pelaksanaan tugas secara efektif dan konstruktif. Tujuan tim meningkatkan produktifitas dan hasil maksimal kepada pelanggan.')) ?>
-                        </p>
+                <!-- BUDAYA -->
+                <div class="bg-slate-50 rounded-2xl p-6 border border-slate-200 space-y-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-0.5 bg-indigo-100 text-indigo-800 font-extrabold text-[11px] rounded uppercase tracking-wider">BUDAYA KERJA</span>
+                        <span class="text-xs font-bold text-slate-500">Mandiri, Kreatif &amp; Profesional</span>
                     </div>
-                    <div class="bg-slate-900 text-white rounded-2xl p-6 border border-slate-800">
+                    <p class="text-xs sm:text-sm text-slate-700 leading-relaxed" data-live-setting="culture">
+                        <?= e(get_setting($pdo, 'culture', 'Mengembangkan budaya kerja yang mandiri, kreatif, dan profesional serta didukung pola hubungan kerja yang positif atas azas kekeluargaan. Menganut model organisasi fungsional, setiap orang adalah bagian dari Tim yang menjalankan tugasnya berdasarkan deskripsi fungsi. Tidak tergantung perintah dan hirarki, setiap orang bebas berinisiatif. Lingkungan mendukung setiap orang mencapai prestasi terbaik. Tim memberikan dorongan, stimulasi dan motivasi dalam orientasi pelaksanaan tugas secara efektif dan konstruktif. Tujuan tim meningkatkan produktifitas dan hasil maksimal kepada pelanggan.')) ?>
+                    </p>
+                </div>
+
+                <!-- KOMITMEN -->
+                <div class="bg-emerald-950 text-white rounded-2xl p-6 border border-emerald-800 space-y-2.5">
+                    <div class="flex items-center gap-2">
                         <span class="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 font-extrabold text-[11px] rounded uppercase tracking-wider">KOMITMEN</span>
-                        <p class="text-xs text-slate-300 leading-relaxed mt-2.5" data-live-setting="commitment">
-                            <?= e(get_setting($pdo, 'commitment', 'Kami percaya, kepuasan pelanggan diperoleh dari penyelesaian masalah secara konstruktif, cepat dan tepat. Tugas kami memberikan solusi dan layanan terbaik sesuai kondisi setiap pelanggan. Kepuasan Pelanggan adalah target utama dan promosi yang efektif.')) ?>
+                        <span class="text-xs font-bold text-emerald-300">Kepuasan Pelanggan Utama</span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-emerald-100 leading-relaxed" data-live-setting="commitment">
+                        <?= e(get_setting($pdo, 'commitment', 'Kami percaya, kepuasan pelanggan diperoleh dari penyelesaian masalah secara konstruktif, cepat dan tepat. Tugas kami memberikan solusi dan layanan terbaik sesuai kondisi setiap pelanggan. Kepuasan Pelanggan adalah target utama dan promosi yang efektif.')) ?>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sejarah Perjalanan Perusahaan (Timeline 1997 - Sekarang) -->
+        <?php if (!empty($home_timelines)): ?>
+        <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-slate-800">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 mb-6 border-b border-slate-800">
+                <div>
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-blue-400">Milestone &amp; Transformasi</span>
+                    <h3 class="text-xl font-extrabold text-white mt-0.5" data-live-setting="about_timeline_heading">
+                        <?= e(get_setting($pdo, 'about_timeline_heading', 'Sejarah Perjalanan PT. Kreatif Global Solusindo')) ?>
+                    </h3>
+                </div>
+                <span class="text-xs font-semibold text-emerald-400">CV. Creative (1997) &rarr; PT. KGS (2013) &rarr; ISP KGSNet (2020)</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <?php foreach ($home_timelines as $tl): ?>
+                <div class="bg-slate-800/90 border <?= !empty($tl['is_highlighted']) ? 'border-emerald-500/50' : 'border-slate-700' ?> rounded-2xl p-5 flex flex-col justify-between">
+                    <div>
+                        <span class="inline-block px-2.5 py-1 rounded-lg text-xs font-extrabold <?= !empty($tl['is_highlighted']) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300' ?> mb-2" data-live-record="company_timelines:<?= (int)$tl['id'] ?>:year_label">
+                            <?= e($tl['year_label']) ?>
+                        </span>
+                        <h4 class="text-sm font-extrabold text-white mb-1.5" data-live-record="company_timelines:<?= (int)$tl['id'] ?>:title">
+                            <?= e($tl['title']) ?>
+                        </h4>
+                        <p class="text-xs text-slate-300 leading-relaxed" data-live-record="company_timelines:<?= (int)$tl['id'] ?>:description">
+                            <?= e($tl['description']) ?>
                         </p>
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Product & Service Section (Katalog Solusi Terintegrasi — Seluruh Kartu & Item Dapat Diklik) -->
-<section id="layanan" class="py-16 bg-slate-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div>
-                <a href="layanan.php" class="text-blue-600 hover:text-blue-700 font-bold text-xs uppercase tracking-widest inline-flex items-center gap-1.5 group" data-live-setting="home_segmen_kicker">
-                    <span><?= e(get_setting($pdo, 'home_segmen_kicker', 'Katalog Solusi Terintegrasi')) ?></span>
-                    <span class="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
-                </a>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1" data-live-setting="home_segmen_title">
-                    <a href="layanan.php" class="hover:text-blue-600 transition-colors">Product &amp; Service</a>
-                </h2>
-                <p class="text-sm text-slate-600 mt-2 max-w-2xl" data-live-setting="home_segmen_desc">
-                    Security, Networking, PBX, Telecommunication (LIGHTNING PROTECTOR &amp; Tower), dan Internet Service Provider. Klik pada kategori atau item di bawah untuk membuka detail layanan.
-                </p>
-            </div>
-            <div class="shrink-0">
-                <a href="layanan.php" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs sm:text-sm shadow-sm transition">
-                    <span>Lihat Semua Produk &amp; Layanan</span>
-                    <span>&rarr;</span>
-                </a>
-            </div>
-        </div>
-
-        <!-- 4 Pilar Product & Service (Seluruh Kartu & Sub-Item Dapat Diklik) -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            <!-- 1. Security -->
-            <div class="bg-white hover:bg-rose-50/20 rounded-2xl p-6 border border-slate-200 hover:border-rose-400 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div>
-                    <a href="layanan.php?cat=SEC" class="flex items-center justify-between gap-2 group">
-                        <span class="px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 font-extrabold text-xs uppercase">Security</span>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-rose-600">&nearr;</span>
-                    </a>
-                    <h3 class="text-base font-extrabold text-slate-900 mt-3 mb-3">
-                        <a href="layanan.php?cat=SEC" class="hover:text-rose-600 transition-colors">Security Solution</a>
-                    </h3>
-                    <ul class="space-y-2 text-xs text-slate-700 font-semibold">
-                        <li>
-                            <a href="detail-layanan.php?slug=fire-alarm-security" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-rose-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-rose-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-rose-600 font-bold">✓</span> FIRE &amp; ALARM SECURITY</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=cctv-security-system" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-rose-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-rose-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-rose-600 font-bold">✓</span> CCTV</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=access-door-control" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-rose-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-rose-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-rose-600 font-bold">✓</span> Access Door</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=video-door-phone" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-rose-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-rose-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-rose-600 font-bold">✓</span> Video Door Phone</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-100">
-                    <a href="layanan.php?cat=SEC" class="flex items-center justify-between text-[11px] font-bold text-rose-600 hover:underline">
-                        <span>Lihat Kategori Security</span>
-                        <span>&rarr;</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- 2. Networking -->
-            <div class="bg-white hover:bg-blue-50/20 rounded-2xl p-6 border border-slate-200 hover:border-blue-500 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div>
-                    <a href="layanan.php?cat=INFRA" class="flex items-center justify-between gap-2 group">
-                        <span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-extrabold text-xs uppercase">Networking</span>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-blue-600">&nearr;</span>
-                    </a>
-                    <h3 class="text-base font-extrabold text-slate-900 mt-3 mb-3">
-                        <a href="layanan.php?cat=INFRA" class="hover:text-blue-600 transition-colors">Networking</a>
-                    </h3>
-                    <ul class="space-y-2 text-xs text-slate-700 font-semibold">
-                        <li>
-                            <a href="detail-layanan.php?slug=router-networking" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-blue-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-blue-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-blue-600 font-bold">✓</span> Router</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=wireless-networking" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-blue-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-blue-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-blue-600 font-bold">✓</span> Wireless</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=fiber-optik-backbone" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-blue-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-blue-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-blue-600 font-bold">✓</span> Fiber Optik &amp; Cabling</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-100">
-                    <a href="layanan.php?cat=INFRA" class="flex items-center justify-between text-[11px] font-bold text-blue-600 hover:underline">
-                        <span>Lihat Kategori Networking</span>
-                        <span>&rarr;</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- 3. PBX -->
-            <div class="bg-white hover:bg-indigo-50/20 rounded-2xl p-6 border border-slate-200 hover:border-indigo-500 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div>
-                    <a href="layanan.php?cat=PABX" class="flex items-center justify-between gap-2 group">
-                        <span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 font-extrabold text-xs uppercase">PBX</span>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-indigo-600">&nearr;</span>
-                    </a>
-                    <h3 class="text-base font-extrabold text-slate-900 mt-3 mb-3">
-                        <a href="layanan.php?cat=PABX" class="hover:text-indigo-600 transition-colors">PBX System</a>
-                    </h3>
-                    <ul class="space-y-2 text-xs text-slate-700 font-semibold">
-                        <li>
-                            <a href="detail-layanan.php?slug=analogue-pbx" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-indigo-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-indigo-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-indigo-600 font-bold">✓</span> ANALOGUE PBX</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=hybrid-pbx" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-indigo-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-indigo-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-indigo-600 font-bold">✓</span> HYBRID PBX</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=ip-pbx-system" class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 hover:bg-indigo-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-indigo-600 transition">
-                                <span class="flex items-center gap-2"><span class="text-indigo-600 font-bold">✓</span> IP – PBX</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-100">
-                    <a href="layanan.php?cat=PABX" class="flex items-center justify-between text-[11px] font-bold text-indigo-600 hover:underline">
-                        <span>Lihat Kategori PBX</span>
-                        <span>&rarr;</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- 4. Telecommunication -->
-            <div class="bg-white hover:bg-amber-50/20 rounded-2xl p-6 border border-slate-200 hover:border-amber-500 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div>
-                    <a href="layanan.php?cat=TOWER" class="flex items-center justify-between gap-2 group">
-                        <span class="px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 font-extrabold text-xs uppercase">Telecommunication</span>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-amber-600">&nearr;</span>
-                    </a>
-                    <h3 class="text-base font-extrabold text-slate-900 mt-3 mb-3">
-                        <a href="layanan.php?cat=TOWER" class="hover:text-amber-600 transition-colors">Telecommunication</a>
-                    </h3>
-                    <ul class="space-y-1.5 text-xs text-slate-700 font-semibold">
-                        <li>
-                            <a href="detail-layanan.php?slug=lightning-protector" class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-50 hover:bg-amber-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-amber-600 transition">
-                                <span class="truncate">✓ LIGHTNING PROTECTOR</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=handy-talky" class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-50 hover:bg-amber-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-amber-600 transition">
-                                <span class="truncate">✓ Handy Talky</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=conference-system" class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-50 hover:bg-amber-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-amber-600 transition">
-                                <span class="truncate">✓ CONFERENCE SYSTEM</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=guy-wire-tower" class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-50 hover:bg-amber-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-amber-600 transition">
-                                <span class="truncate">✓ Guy Wire Tower</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="detail-layanan.php?slug=self-supporting-tower-monopole" class="flex items-center justify-between gap-1.5 p-1.5 rounded-lg bg-slate-50 hover:bg-amber-600 text-slate-800 hover:text-white border border-slate-200/80 hover:border-amber-600 transition">
-                                <span class="truncate">✓ SELF SUPPORTING TOWER MONOPOLE</span>
-                                <span>&nearr;</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <div class="mt-4 pt-3 border-t border-slate-100">
-                    <a href="layanan.php?cat=TOWER" class="flex items-center justify-between text-[11px] font-bold text-amber-600 hover:underline">
-                        <span>Lihat Telecommunication</span>
-                        <span>&rarr;</span>
-                    </a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Internet Service Provider: Legalitas & 3 Segmen (Dapat Diklik) -->
-        <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-lg space-y-6">
-            <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-6 pb-6 border-b border-slate-800">
-                <div class="space-y-2 max-w-xl">
-                    <a href="layanan.php?cat=ISP" class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase tracking-wider inline-block hover:bg-emerald-500/25 transition">
-                        Internet Service Provider &nearr;
-                    </a>
-                    <h3 class="text-2xl font-extrabold tracking-tight">
-                        <a href="layanan.php?cat=ISP" class="hover:text-blue-400 transition-colors">Internet Service Provider (ISP) Resmi PT. KGS</a>
-                    </h3>
-                    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                        Koneksi internet berkecepatan tinggi melalui jaringan Fiber Optic dan Wireless Point-to-Point untuk 3 segmen utama: Internet Dedicated, Internet Bisnis, dan Home Internet.
-                    </p>
-                </div>
-
-                <!-- Legalitas -->
-                <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 lg:max-w-xl w-full space-y-2">
-                    <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">📜 Legalitas :</div>
-                    <ul class="space-y-1.5 text-xs text-slate-200 leading-relaxed">
-                        <li class="flex items-start gap-2">
-                            <span class="text-emerald-400 font-bold shrink-0">–</span>
-                            <span>Izin Penyelenggaraan Jasa Telekomunikasi Kominfo RI Nomor ; 674/TEL.02.02/2020 tanggal 19 Agustus 2020,</span>
-                        </li>
-                        <li class="flex items-start gap-2">
-                            <span class="text-emerald-400 font-bold shrink-0">–</span>
-                            <span>Surat Keterangan Laik Operasi Kominfo RI Nomor ; 375/TEL.04.02/2020 tanggal 27 Oktober 2020,</span>
-                        </li>
-                        <li class="flex items-start gap-2">
-                            <span class="text-emerald-400 font-bold shrink-0">–</span>
-                            <span>NIB (Nomor Induk Berusaha) ; 9120202100598.</span>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-
-            <!-- 3 Segmen -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <!-- Internet Dedicated -->
-                <div class="bg-slate-800/80 border border-slate-700 hover:border-blue-500 rounded-2xl p-5 flex flex-col justify-between transition">
-                    <div>
-                        <span class="text-[11px] font-bold text-blue-300 uppercase">Segmen 1</span>
-                        <h4 class="text-lg font-extrabold text-white mt-0.5 mb-3">
-                            <a href="detail-layanan.php?slug=internet-dedicated" class="hover:text-blue-400 transition-colors">Internet Dedicated &nearr;</a>
-                        </h4>
-                        <div class="space-y-2 text-xs">
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-2">
-                                <div>
-                                    <span class="font-extrabold text-white block">10 Mbps</span>
-                                    <span class="text-[11px] text-emerald-300">Kebutuhan UMKM</span>
-                                </div>
-                                <span class="font-bold text-blue-300 text-right">Harga Perbulan mulai 3.500.000</span>
-                            </div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-2">
-                                <div>
-                                    <span class="font-extrabold text-white block">10 Mbps</span>
-                                    <span class="text-[11px] text-emerald-300">Kebutuhan Sekolah</span>
-                                </div>
-                                <span class="font-bold text-blue-300 text-right">Harga Perbulan mulai 1.750.000</span>
-                            </div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-2">
-                                <div>
-                                    <span class="font-extrabold text-white block">10 Mbps</span>
-                                    <span class="text-[11px] text-emerald-300">Kebutuhan Corporate</span>
-                                </div>
-                                <span class="font-bold text-blue-300 text-right">Harga Perbulan mulai 1.750.000</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2 mt-4">
-                        <a href="detail-layanan.php?slug=internet-dedicated" class="block text-center py-2.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition">Detail Layanan</a>
-                        <a href="kontak.php?layanan=Internet+Dedicated#konsultasi" class="block text-center py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl transition">Pesan Sekarang &rarr;</a>
-                    </div>
-                </div>
-
-                <!-- Internet Bisnis -->
-                <div class="bg-slate-800/80 border border-slate-700 hover:border-blue-500 rounded-2xl p-5 flex flex-col justify-between transition">
-                    <div>
-                        <span class="text-[11px] font-bold text-blue-300 uppercase">Segmen 2</span>
-                        <h4 class="text-lg font-extrabold text-white mt-0.5 mb-3">
-                            <a href="detail-layanan.php?slug=internet-bisnis" class="hover:text-blue-400 transition-colors">Internet Bisnis &nearr;</a>
-                        </h4>
-                        <div class="space-y-1.5 text-xs">
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">10 Mbps</span><span class="font-bold text-blue-300">Rp. 407.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">20 Mbps</span><span class="font-bold text-blue-300">Rp. 431.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">30 Mbps</span><span class="font-bold text-blue-300">Rp. 453.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">40 Mbps</span><span class="font-bold text-blue-300">Rp. 477.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">50 Mbps</span><span class="font-bold text-blue-300">Rp. 511.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">100 Mbps</span><span class="font-bold text-blue-300">Rp. 1.050.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex justify-between"><span class="font-bold text-white">200 Mbps</span><span class="font-bold text-blue-300">Rp. 1.560.000 / bulan</span></div>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2 mt-4">
-                        <a href="detail-layanan.php?slug=internet-bisnis" class="block text-center py-2.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition">Detail Layanan</a>
-                        <a href="kontak.php?layanan=Internet+Bisnis#konsultasi" class="block text-center py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl transition">Pesan Sekarang &rarr;</a>
-                    </div>
-                </div>
-
-                <!-- Home Internet -->
-                <div class="bg-slate-800/80 border border-slate-700 hover:border-blue-500 rounded-2xl p-5 flex flex-col justify-between transition">
-                    <div>
-                        <span class="text-[11px] font-bold text-blue-300 uppercase">Segmen 3</span>
-                        <h4 class="text-lg font-extrabold text-white mt-0.5 mb-3">
-                            <a href="detail-layanan.php?slug=home-internet" class="hover:text-blue-400 transition-colors">Home Internet &nearr;</a>
-                        </h4>
-                        <div class="space-y-1.5 text-xs">
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><div><span class="font-bold text-white block">10 Mbps</span><span class="text-[10px] text-emerald-300">Optiman di 5 Perangkat</span></div><span class="font-bold text-blue-300">Rp. 252.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><div><span class="font-bold text-white block">20 Mbps</span><span class="text-[10px] text-emerald-300">Optiman di 7 Perangkat</span></div><span class="font-bold text-blue-300">Rp. 276.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><div><span class="font-bold text-white block">30 Mbps</span><span class="text-[10px] text-emerald-300">Optiman di 9 Perangkat</span></div><span class="font-bold text-blue-300">Rp. 298.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><div><span class="font-bold text-white block">50 Mbps</span><span class="text-[10px] text-emerald-300">Optiman di 12 Perangkat</span></div><span class="font-bold text-blue-300">Rp. 450.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><div><span class="font-bold text-white block">100 Mbps</span><span class="text-[10px] text-emerald-300">Optiman di 15 Perangkat</span></div><span class="font-bold text-blue-300">Rp. 710.000 / bulan</span></div>
-                            <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><div><span class="font-bold text-white block">200 Mbps</span><span class="text-[10px] text-emerald-300">Optiman di 20 Perangkat</span></div><span class="font-bold text-blue-300">Rp. 1.100.000 / bulan</span></div>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2 mt-4">
-                        <a href="detail-layanan.php?slug=home-internet" class="block text-center py-2.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition">Detail Layanan</a>
-                        <a href="kontak.php?layanan=Home+Internet#konsultasi" class="block text-center py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl transition">Pesan Sekarang &rarr;</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- CLIENT Portofolio & Pengalaman Lapangan -->
-<section class="py-16 bg-slate-900 text-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-6">
-            <div class="max-w-4xl space-y-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-blue-400 font-bold text-xs uppercase tracking-widest" data-live-setting="home_portofolio_kicker"><?= e(get_setting($pdo, 'home_portofolio_kicker', 'CLIENT Portofolio & Pengalaman Lapangan')) ?></span>
-                    <span class="text-slate-500">·</span>
-                    <span class="text-xs font-semibold text-emerald-400">Rekam Jejak Nyata &amp; Klien Terdaftar</span>
-                </div>
-                <h2 class="text-2xl sm:text-3xl font-extrabold" data-live-setting="home_portofolio_title"><?= e(get_setting($pdo, 'home_portofolio_title', 'Portofolio Proyek & Klien Korporasi')) ?></h2>
-                <div class="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    <p>
-                        Sejak 1997, banyak pekerjaan yang telah dilakukan, baik terhadap konsumen perorangan, badan usaha, instansi pemerintah maupun BUMN. Ruang layanan pun tidak terbatas di kota Palembang, melainkan juga sampai seluruh kabupaten/kota di provinsi Sumatera Selatan hingga keprovinsi lain seperti Bangka Belitung, Jambi, Riau, Sumatera Barat, Sumatera Utara, Lampung, Bengkulu, Kalimantan Barat, Kalimantan Timur, Bekasi dan Jakarta.
-                    </p>
-                    <p>
-                        Polahubungan yang sehat tidak saja dikembangkan dalam lingkungan internal, namun juga terhadap lingkungan eksternal. Pesaing tidak dianggap sebagai pesaing, melainkan sebagai mitra atau partner. Client atau konsumen tidak dianggap sebagai objek, melainkan sebagai Stakeholders. Karena dengan dukungan dari rekan konsumenlah, perusahaan dapat bertahan dan berkembang hingga saat ini. Halaman berikut, adalah beberapa client dan pekerjaan sesuai keahlian yang telah dikerjakan ;
-                    </p>
-                </div>
-            </div>
-            <div class="flex flex-wrap gap-2 shrink-0">
-                <a href="portofolio.php" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition">Lihat Portofolio &rarr;</a>
-                <a href="klien.php" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition">Daftar Klien &rarr;</a>
-            </div>
-        </div>
-
-        <?php if (!empty($recent_projects)): ?>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
-                <?php foreach ($recent_projects as $prj): ?>
-                    <div class="bg-slate-800 rounded-2xl overflow-hidden border border-slate-700 flex flex-col justify-between">
-                        <div>
-                            <?php if (!empty($prj['image_url'])): ?>
-                                <div class="hero-slide aspect-16/9 bg-slate-950 overflow-hidden">
-                                    <img src="<?= e($prj['image_url']) ?>" alt="" aria-hidden="true" class="hero-slide-bg hidden" loading="lazy" decoding="async">
-                                    <img src="<?= e($prj['image_url']) ?>" alt="<?= e($prj['title']) ?>" width="800" height="450" loading="lazy" decoding="async" data-live-img="project_image:<?= (int)$prj['id'] ?>" class="hero-slide-image w-full h-full object-cover object-center">
-                                </div>
-                            <?php endif; ?>
-                            <div class="p-6">
-                                <span class="px-2.5 py-1 bg-blue-500/20 text-blue-300 rounded-md font-semibold" data-live-record="projects:<?= (int)$prj['id'] ?>:category"><?= e($prj['category'] ?: 'Proyek KGS') ?></span>
-                                <h3 class="text-base font-bold text-white mt-3 mb-2" data-live-record="projects:<?= (int)$prj['id'] ?>:title"><?= e($prj['title']) ?></h3>
-                                <p class="text-slate-300 leading-relaxed" data-live-record="projects:<?= (int)$prj['id'] ?>:description"><?= e($prj['description']) ?></p>
-                            </div>
-                        </div>
-                        <div class="px-6 pb-5 text-[11px] text-slate-400 border-t border-slate-700/60 pt-3">
-                            📍 Lokasi / Klien: <strong class="text-slate-200" data-live-record="projects:<?= (int)$prj['id'] ?>:client_or_location"><?= e($prj['client_or_location']) ?></strong>
-                        </div>
-                    </div>
                 <?php endforeach; ?>
             </div>
+        </div>
         <?php endif; ?>
     </div>
 </section>
 
-<!-- CTA Bottom -->
+<!-- Navigasi Cepat ke 6 Halaman Menu Utama -->
+<section class="py-14 bg-slate-50 border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-3xl mx-auto mb-8">
+            <span class="text-xs font-extrabold uppercase tracking-widest text-blue-600">Eksplorasi Menu Utama KGS</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Layanan, Dokumentasi &amp; Informasi Resmi</h2>
+            <p class="text-xs sm:text-sm text-slate-600 mt-2">
+                Klik menu di bawah ini untuk membuka 7 bidang Produk &amp; Layanan beserta dokumentasi proyek, form penawaran harga (Promo), daftar Client / Pelanggan, Kemitraan, Testimoni, dan Hubungi Kami.
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <a href="layanan.php" class="p-6 rounded-2xl bg-white hover:bg-blue-50/40 border border-slate-200 hover:border-blue-400 shadow-2xs transition group block">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-extrabold">Produk &amp; Layanan</span>
+                    <span class="text-blue-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 group-hover:text-blue-600">7 Bidang Pekerjaan &amp; Dokumentasi</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">Data Networking, Radio Komunikasi, PABX, CCTV, Access Door, Fire Alarm / Public Address &amp; Nursecall, dan Internet Service Provider.</p>
+            </a>
+
+            <a href="promo.php" class="p-6 rounded-2xl bg-white hover:bg-emerald-50/40 border border-slate-200 hover:border-emerald-400 shadow-2xs transition group block">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-extrabold">Promo</span>
+                    <span class="text-emerald-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 group-hover:text-emerald-600">Form Permintaan Penawaran Harga</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">Isi form permintaan penawaran harga (RFQ) untuk mendapatkan estimasi biaya terbaik dan penjadwalan survei lokasi gratis.</p>
+            </a>
+
+            <a href="klien.php" class="p-6 rounded-2xl bg-white hover:bg-indigo-50/40 border border-slate-200 hover:border-indigo-400 shadow-2xs transition group block">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-extrabold">Client / Pelanggan</span>
+                    <span class="text-indigo-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 group-hover:text-indigo-600">Daftar Pelanggan / Client</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">Daftar pelanggan korporasi, BUMN, instansi pemerintahan, rumah sakit, perhotelan, dan pendidikan yang telah bekerjasama sejak 1997.</p>
+            </a>
+
+            <a href="kemitraan.php" class="p-6 rounded-2xl bg-white hover:bg-amber-50/40 border border-slate-200 hover:border-amber-400 shadow-2xs transition group block">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-extrabold">Kemitraan</span>
+                    <span class="text-amber-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 group-hover:text-amber-600">Membuka Kerjasama Kemitraan</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia dengan dukungan infrastruktur penuh.</p>
+            </a>
+
+            <a href="testimoni.php" class="p-6 rounded-2xl bg-white hover:bg-purple-50/40 border border-slate-200 hover:border-purple-400 shadow-2xs transition group block">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 text-xs font-extrabold">Testimoni</span>
+                    <span class="text-purple-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 group-hover:text-purple-600">Form Testimoni Pelanggan</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">Formulir bagi pelanggan untuk memberikan testimoni dan ulasan atas layanan instalasi maupun dukungan teknis PT. KGS.</p>
+            </a>
+
+            <a href="kontak.php" class="p-6 rounded-2xl bg-white hover:bg-rose-50/40 border border-slate-200 hover:border-rose-400 shadow-2xs transition group block">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-extrabold">Hubungi Kami</span>
+                    <span class="text-rose-600 font-bold group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 group-hover:text-rose-600">Alamat, Email &amp; Nomor WA</h3>
+                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">Informasi lengkap alamat kantor operasional, email resmi, nomor WhatsApp, serta link langsung chat WhatsApp CS KGS.</p>
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- CTA Bottom: KGSNet menerima kerjasama kemitraan reseller layanan internet di seluruh Indonesia -->
 <section class="py-16 bg-white">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         <div class="bg-slate-50 border border-slate-200 rounded-3xl p-8 sm:p-12 shadow-xs">
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900" data-live-setting="cta_bottom_title"><?= e(get_setting($pdo, 'cta_bottom_title', 'Siap Meningkatkan Infrastruktur Teknologi Perusahaan Anda?')) ?></h2>
-            <p class="text-sm text-slate-600 mt-3 max-w-2xl mx-auto" data-live-setting="cta_bottom_desc"><?= e(get_setting($pdo, 'cta_bottom_desc', 'Hubungi kantor operasional kami untuk penjadwalan survei teknis atau permintaan penawaran harga resmi.')) ?></p>
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold uppercase tracking-wider mb-3">
+                Peluang Kemitraan Reseller ISP Resmi APJII
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900" data-live-setting="cta_bottom_title"><?= e($cta_bottom_raw) ?></h2>
+            <p class="text-sm text-slate-600 mt-3 max-w-2xl mx-auto" data-live-setting="cta_bottom_desc"><?= e(get_setting($pdo, 'cta_bottom_desc', 'Hubungi kantor operasional kami untuk informasi kemitraan reseller layanan internet KGSNet, penjadwalan survei teknis, atau permintaan penawaran harga resmi.')) ?></p>
             
             <div class="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 text-left text-xs max-w-3xl mx-auto mb-8">
                 <div class="bg-white p-4 rounded-xl border border-slate-200">
@@ -757,8 +520,9 @@ require_once __DIR__ . '/includes/header.php';
             </div>
 
             <div class="flex flex-wrap justify-center gap-4">
-                <a href="kontak.php#konsultasi" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition">Kirim Permintaan Penawaran</a>
-                <a href="https://wa.me/<?= e($wa_clean) ?>?text=<?= rawurlencode('Halo Tim PT. KGS, saya ingin berkonsultasi mengenai kebutuhan layanan perusahaan.') ?>" target="_blank" rel="noopener noreferrer" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition">Chat WhatsApp Sekarang</a>
+                <a href="kemitraan.php" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition">Info Kemitraan Reseller KGSNet &rarr;</a>
+                <a href="promo.php" class="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-md transition">Kirim Permintaan Penawaran</a>
+                <a href="https://wa.me/<?= e($wa_clean) ?>?text=<?= rawurlencode('Halo Tim PT. KGS, saya ingin berkonsultasi mengenai kerjasama kemitraan reseller layanan internet KGSNet / kebutuhan layanan perusahaan.') ?>" target="_blank" rel="noopener noreferrer" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition">Chat WhatsApp Sekarang</a>
             </div>
         </div>
     </div>
